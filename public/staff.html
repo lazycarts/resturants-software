@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Staff Dashboard — Kitchen &amp; Waiters</title>
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner" style="flex-wrap: wrap;">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <a href="/" class="btn btn-secondary btn-sm">Hub</a>
+        <div>
+          <strong id="staff-restaurant-name">Staff Dashboard</strong>
+          <div style="font-size: 0.78rem; color: var(--muted);">
+            <span id="staff-live-status">● Connecting</span> · SLA Alert: <span id="sla-label">30</span> min
+          </div>
+        </div>
+      </div>
+
+      <div id="staff-controls" style="display: none; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <button id="sound-toggle-btn" class="btn btn-warning btn-sm" type="button">🔇 Enable Sound</button>
+        <button id="test-beep-btn" class="btn btn-secondary btn-sm" type="button">Test Beep</button>
+        <a href="/owner" class="btn btn-secondary btn-sm">Owner</a>
+        <button id="staff-logout-btn" class="btn btn-secondary btn-sm" type="button">Lock</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- PIN Login Gate -->
+    <section id="staff-login-card" class="card" style="max-width: 400px; margin: 40px auto; display: none;">
+      <h2 style="margin-top: 0;">Staff Tablet Unlock</h2>
+      <p style="color: var(--muted); font-size: 0.9rem;">Enter Staff PIN to access Kitchen &amp; Waiter orders (default PIN: <strong>1234</strong>).</p>
+      <form id="staff-login-form">
+        <div class="field">
+          <label for="staff-pin-input">Staff PIN</label>
+          <input id="staff-pin-input" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="1234" required />
+        </div>
+        <button class="btn btn-primary" style="width: 100%;" type="submit">Unlock Dashboard</button>
+      </form>
+    </section>
+
+    <!-- Main Staff Workspace -->
+    <section id="staff-workspace" style="display: none;">
+      <div id="overdue-banner" style="display: none; margin-bottom: 14px; padding: 12px 16px; border-radius: 12px; background: var(--danger-soft); border: 2px solid var(--danger); color: #991b1b; font-weight: 700;"></div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-staff-tab="all">All (Pilot Tablet)</button>
+          <button type="button" class="tab-btn" data-staff-tab="kitchen">Kitchen</button>
+          <button type="button" class="tab-btn" data-staff-tab="waiters">Waiters</button>
+        </div>
+        <div id="staff-summary-counts" style="font-size: 0.88rem; color: var(--muted); font-weight: 600;"></div>
+      </div>
+
+      <div id="staff-content"></div>
+
+      <details style="margin-top: 22px;" class="card">
+        <summary style="cursor: pointer; font-weight: 700;">Recently Served Orders (<span id="served-count">0</span>)</summary>
+        <div id="recent-served-list" style="margin-top: 12px;"></div>
+      </details>
+    </section>
+  </main>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/staff.js"></script>
+</body>
+</html>

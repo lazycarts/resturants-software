@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Owner Panel — Menu, QRs &amp; Reviews</title>
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="topbar-inner" style="flex-wrap: wrap;">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <a href="/" class="btn btn-secondary btn-sm">Hub</a>
+        <strong id="owner-restaurant-name">Owner Panel</strong>
+      </div>
+      <div id="owner-controls" style="display: none; gap: 8px;">
+        <a href="/staff" class="btn btn-secondary btn-sm">Staff Dashboard</a>
+        <button id="owner-logout-btn" class="btn btn-secondary btn-sm" type="button">Lock</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- PIN Gate -->
+    <section id="owner-login-card" class="card" style="max-width: 400px; margin: 40px auto; display: none;">
+      <h2 style="margin-top: 0;">Owner Panel Unlock</h2>
+      <p style="color: var(--muted); font-size: 0.9rem;">Enter Owner PIN to manage menu, QR codes, and reviews (default PIN: <strong>4321</strong>).</p>
+      <form id="owner-login-form">
+        <div class="field">
+          <label for="owner-pin-input">Owner PIN</label>
+          <input id="owner-pin-input" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="4321" required />
+        </div>
+        <button class="btn btn-primary" style="width: 100%;" type="submit">Unlock Owner Panel</button>
+      </form>
+    </section>
+
+    <!-- Main Owner Workspace -->
+    <section id="owner-workspace" style="display: none;">
+      <div class="tabs no-print" style="margin-bottom: 16px;">
+        <button type="button" class="tab-btn active" data-owner-tab="menu">Menu &amp; Prices</button>
+        <button type="button" class="tab-btn" data-owner-tab="tables">Tables &amp; QR Print</button>
+        <button type="button" class="tab-btn" data-owner-tab="reviews">Reviews &amp; Completed</button>
+        <button type="button" class="tab-btn" data-owner-tab="settings">Settings</button>
+      </div>
+
+      <!-- Menu Tab -->
+      <div id="owner-tab-menu" class="no-print">
+        <div class="card" style="margin-bottom: 16px;">
+          <h3 style="margin-top: 0;">Add Menu Item</h3>
+          <form id="add-menu-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end;">
+            <div class="field" style="margin-bottom: 0;">
+              <label for="new-item-category">Category</label>
+              <input id="new-item-category" class="input" type="text" placeholder="Mains" required />
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label for="new-item-name">Item Name</label>
+              <input id="new-item-name" class="input" type="text" placeholder="Chicken Karahi" required />
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label for="new-item-price">Price</label>
+              <input id="new-item-price" class="input" type="number" min="1" step="1" placeholder="850" required />
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label for="new-item-desc">Description</label>
+              <input id="new-item-desc" class="input" type="text" placeholder="Optional description" />
+            </div>
+            <button class="btn btn-primary" type="submit">Add Item</button>
+          </form>
+        </div>
+
+        <div id="owner-menu-list"></div>
+      </div>
+
+      <!-- Tables & QR Tab -->
+      <div id="owner-tab-tables" style="display: none;">
+        <div class="card no-print" style="margin-bottom: 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <div>
+              <h3 style="margin: 0 0 4px;">Tables &amp; Printable QR Codes</h3>
+              <div id="qr-base-url-hint" style="font-size: 0.85rem; color: var(--muted);"></div>
+            </div>
+            <button id="print-qr-btn" class="btn btn-primary" type="button">🖨️ Print All QR Codes</button>
+          </div>
+
+          <form id="add-table-form" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
+            <div class="field" style="margin-bottom: 0; width: 130px;">
+              <label for="new-table-number">Table #</label>
+              <input id="new-table-number" class="input" type="number" min="1" max="999" placeholder="3" required />
+            </div>
+            <div class="field" style="margin-bottom: 0; flex: 1; min-width: 180px;">
+              <label for="new-table-label">Label (optional)</label>
+              <input id="new-table-label" class="input" type="text" placeholder="Table 3" />
+            </div>
+            <button class="btn btn-secondary" type="submit">+ Add Table</button>
+          </form>
+        </div>
+
+        <div id="owner-qr-grid" class="qr-grid"></div>
+      </div>
+
+      <!-- Reviews & Completed Tab -->
+      <div id="owner-tab-reviews" class="no-print" style="display: none;">
+        <div id="review-stats" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px;"></div>
+        <div id="completed-orders-list"></div>
+      </div>
+
+      <!-- Settings Tab -->
+      <div id="owner-tab-settings" class="no-print" style="display: none;">
+        <div class="card" style="max-width: 560px;">
+          <h3 style="margin-top: 0;">Restaurant Settings</h3>
+          <form id="owner-settings-form">
+            <div class="field">
+              <label for="set-name">Restaurant Name</label>
+              <input id="set-name" class="input" type="text" required />
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+              <div class="field">
+                <label for="set-currency">Currency Symbol</label>
+                <input id="set-currency" class="input" type="text" required />
+              </div>
+              <div class="field">
+                <label for="set-sla">Late Alert Threshold (Minutes)</label>
+                <input id="set-sla" class="input" type="number" min="1" max="240" required />
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+              <div class="field">
+                <label for="set-staff-pin">Staff PIN</label>
+                <input id="set-staff-pin" class="input" type="text" required />
+              </div>
+              <div class="field">
+                <label for="set-owner-pin">Owner PIN</label>
+                <input id="set-owner-pin" class="input" type="text" required />
+              </div>
+            </div>
+            <div class="field">
+              <label for="set-base-url">QR Base URL (leave empty for current host, or enter Wi-Fi LAN URL e.g. http://192.168.1.10:3000)</label>
+              <input id="set-base-url" class="input" type="url" placeholder="http://192.168.1.10:3000" />
+            </div>
+            <button class="btn btn-primary" type="submit">Save Settings</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Edit Menu Item Modal -->
+  <div id="edit-item-modal" class="modal-backdrop modal-dialog no-print" style="display: none;">
+    <div class="modal-sheet">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3 style="margin: 0;">Edit Menu Item</h3>
+        <button id="close-edit-modal" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+      </div>
+      <form id="edit-item-form">
+        <input type="hidden" id="edit-item-id" />
+        <div class="field">
+          <label for="edit-item-category">Category</label>
+          <input id="edit-item-category" class="input" type="text" required />
+        </div>
+        <div class="field">
+          <label for="edit-item-name">Name</label>
+          <input id="edit-item-name" class="input" type="text" required />
+        </div>
+        <div class="field">
+          <label for="edit-item-price">Price</label>
+          <input id="edit-item-price" class="input" type="number" min="1" step="1" required />
+        </div>
+        <div class="field">
+          <label for="edit-item-desc">Description</label>
+          <input id="edit-item-desc" class="input" type="text" />
+        </div>
+        <button class="btn btn-primary" style="width: 100%;" type="submit">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/owner.js"></script>
+</body>
+</html>
