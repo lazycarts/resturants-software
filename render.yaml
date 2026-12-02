@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: restaurant-qr-ordering
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.15.0"
+      - key: AUTH_SECRET
+        generateValue: true
+      # For permanent SQLite storage on paid plans, attach a Disk at /var/data
+      # and set DB_PATH=/var/data/restaurant.db

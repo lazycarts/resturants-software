@@ -37,7 +37,8 @@ function createApp(options = {}) {
   const db = createDatabase(options.dbPath);
   const service = new RestaurantService(db);
   const hub = new RealtimeHub();
-  const authSecret = options.authSecret || crypto.randomBytes(32).toString('hex');
+  const authSecret =
+    options.authSecret || process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
 
   function signToken(role) {
     const payload = Buffer.from(JSON.stringify({ role, iat: Date.now() })).toString('base64url');
@@ -106,7 +107,10 @@ function createApp(options = {}) {
   }
 
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
+
+  app.get('/health', (_req, res) => res.json({ ok: true }));
 
   const publicDir = path.join(__dirname, '..', 'public');
   app.use('/assets', express.static(path.join(publicDir, 'assets')));

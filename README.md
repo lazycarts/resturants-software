@@ -8,7 +8,9 @@ Table-wise QR ordering web app with live Kitchen & Waiter Dashboard, 30-minute S
 - **Staff Dashboard (`/staff`)**: Live SSE updates grouped by table with independent per-order timers (`New → Preparing → Ready → Served`), waiter call notifications (`Handled`), red card & Web Audio beep after 30 minutes, and beep acknowledgement. Default Staff PIN: `1234`.
 - **Owner Panel (`/owner`)**: Manage menu items & prices, toggle sold-out items, manage tables & print QR codes, configure settings, and view completed order durations & reviews. Default Owner PIN: `4321`.
 
-## Quick Start
+## Quick Start (Local)
+
+Requires **Node.js 22.13+** (recommended **Node 24**, using built-in `node:sqlite`).
 
 ```bash
 npm install
@@ -16,6 +18,19 @@ npm start
 ```
 
 Open `http://localhost:3000` for the 2-Table Pilot Hub.
+
+## Hosting Directly from GitHub
+
+> **Note:** GitHub Pages only supports static HTML/CSS/JS sites and cannot run a Node.js + SQLite backend. Connect this GitHub repo directly to any Node/Docker host below:
+
+### Option 1: Render (Free Tier Ready via `render.yaml`)
+1. Go to [Render](https://render.com) → **New +** → **Blueprint** (or **Web Service**).
+2. Connect `lazycarts/resturants-software`.
+3. Render automatically reads `render.yaml` (Node `24.15.0`, `npm install`, `npm start`, `/health`).
+
+### Option 2: Railway / Koyeb / Fly.io (Dockerfile / Node 24)
+- Connect `lazycarts/resturants-software` directly; `Dockerfile` (`node:24-alpine`) and `package.json` (`engines.node >= 22.13.0`) are already configured.
+- Optional env vars: `AUTH_SECRET` (random secret for persistent staff/owner login cookies) and `DB_PATH` (if mounting a persistent volume, e.g. `/var/data/restaurant.db`).
 
 ## Tests
 

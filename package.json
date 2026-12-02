@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Table QR ordering, live kitchen & waiter dashboard, 30-min SLA alerts, and owner panel",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test tests/*.test.js"

@@ -263,8 +263,21 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     assert.equal(ownerAfter.data.completedOrders[0].review.rating, 4);
     assert.equal(ownerAfter.data.completedOrders[0].review.comment, 'Biryani was great, slight delay');
 
+    // Healthcheck & trust-proxy HTTPS QR URL check
+    const healthRes = await req(baseUrl, '/health');
+    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.data.ok, true);
+
+    const proxyRes = await fetch(`${baseUrl}/api/pilot/overview`, {
+      headers: { 'x-forwarded-proto': 'https' }
+    });
+    const proxyJson = await proxyRes.json();
+    assert.ok(proxyJson.baseUrl.startsWith('https://'));
+
     sseController.abort();
+    await reader.cancel().catch(() => {});
   } finally {
+    server.closeAllConnections?.();
     server.close();
     db.close();
   }

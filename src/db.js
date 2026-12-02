@@ -8,7 +8,7 @@ function generateToken(length = 8) {
 }
 
 function createDatabase(dbPath) {
-  const resolvedPath = dbPath || path.join(process.cwd(), 'data', 'restaurant.db');
+  const resolvedPath = dbPath || process.env.DB_PATH || path.join(process.cwd(), 'data', 'restaurant.db');
   if (resolvedPath !== ':memory:') {
     fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
   }
