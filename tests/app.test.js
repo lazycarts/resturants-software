@@ -53,14 +53,43 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     const unauthOwner = await req(baseUrl, '/api/owner/bootstrap');
     assert.equal(unauthOwner.status, 401);
 
-    // 2. Owner login & Phase 1 QR/Menu verification
+    // 2. Owner login — fresh start has NO demo data
     const ownerCookie = await login(baseUrl, 'owner', '4321');
     const ownerBoot = await req(baseUrl, '/api/owner/bootstrap', { cookie: ownerCookie });
     assert.equal(ownerBoot.status, 200);
-    assert.equal(ownerBoot.data.tables.length, 2);
-    const [table1, table2] = ownerBoot.data.tables;
+    assert.equal(ownerBoot.data.tables.length, 0);
+    assert.equal(ownerBoot.data.menuItems.length, 0);
+
+    // Owner creates real tables + menu items (Phase 1 QR/Menu verification)
+    const table1Res = await req(baseUrl, '/api/owner/tables', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { number: 1 }
+    });
+    assert.equal(table1Res.status, 201);
+    const table2Res = await req(baseUrl, '/api/owner/tables', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { number: 2 }
+    });
+    assert.equal(table2Res.status, 201);
+    const table1 = table1Res.data.table;
+    const table2 = table2Res.data.table;
     assert.equal(table1.number, 1);
     assert.equal(table2.number, 2);
+
+    const item1Res = await req(baseUrl, '/api/owner/menu', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { category: 'Mains', name: 'Chicken Biryani', description: 'Aromatic basmati rice with tender spiced chicken & raita', price: 650 }
+    });
+    assert.equal(item1Res.status, 201);
+    const item2Res = await req(baseUrl, '/api/owner/menu', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { category: 'Starters', name: 'Crispy Chicken Wings', description: '6 pcs spiced wings with garlic mayo dip', price: 550 }
+    });
+    assert.equal(item2Res.status, 201);
 
     // QR SVG generation for Table 1
     const qrRes = await req(baseUrl, `/api/owner/tables/${table1.id}/qr.svg`, { cookie: ownerCookie });
@@ -263,6 +292,13 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     assert.equal(ownerAfter.data.completedOrders[0].review.rating, 4);
     assert.equal(ownerAfter.data.completedOrders[0].review.comment, 'Biryani was great, slight delay');
 
+    // Item sales report: only Served orders count (order1: 2x Biryani @650;
+    // order2 is still New, so it is NOT counted)
+    assert.equal(ownerAfter.data.itemSales.length, 1);
+    assert.equal(ownerAfter.data.itemSales[0].name, 'Chicken Biryani');
+    assert.equal(ownerAfter.data.itemSales[0].quantitySold, 2);
+    assert.equal(ownerAfter.data.itemSales[0].revenue, 1300);
+
     // Healthcheck & trust-proxy HTTPS QR URL check
     const healthRes = await req(baseUrl, '/health');
     assert.equal(healthRes.status, 200);
@@ -273,6 +309,99 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     });
     const proxyJson = await proxyRes.json();
     assert.ok(proxyJson.baseUrl.startsWith('https://'));
+
+    // BUG-1: a review without a session must be rejected, not saved
+    const noSessionReview = await req(baseUrl, '/api/customer/reviews', {
+      method: 'POST',
+      body: { orderId: order1.id, rating: 5 }
+    });
+    assert.equal(noSessionReview.status, 400);
+
+    // BUG-12: over-long note / comment are rejected
+    const longNoteOrder = await req(baseUrl, '/api/customer/orders', {
+      method: 'POST',
+      body: {
+        tableToken: table1.qrToken,
+        clientSessionId: 'phone-1',
+        idempotencyKey: 'idem-long-note',
+        items: [{ menuItemId: firstItem.id, quantity: 1 }],
+        notes: 'x'.repeat(501)
+      }
+    });
+    assert.equal(longNoteOrder.status, 400);
+    const longCommentReview = await req(baseUrl, '/api/customer/reviews', {
+      method: 'POST',
+      body: { orderId: order1.id, clientSessionId: 'phone-1', rating: 5, comment: 'x'.repeat(501) }
+    });
+    assert.equal(longCommentReview.status, 400);
+
+    // BUG-2: a malformed cookie must not crash auth endpoints
+    const badCookie = await req(baseUrl, '/api/auth/status', { cookie: 'foo=%' });
+    assert.equal(badCookie.status, 200);
+    assert.equal(badCookie.data.isStaff, false);
+    const badAuthCookie = await req(baseUrl, '/api/auth/status', { cookie: 'qr_staff_auth=%' });
+    assert.equal(badAuthCookie.status, 200);
+    assert.equal(badAuthCookie.data.isStaff, false);
+
+    // BUG-11: baseUrl must be a valid http(s) URL
+    const badBase = await req(baseUrl, '/api/owner/settings', {
+      method: 'PUT',
+      cookie: ownerCookie,
+      body: { baseUrl: 'not a url' }
+    });
+    assert.equal(badBase.status, 400);
+    const jsBase = await req(baseUrl, '/api/owner/settings', {
+      method: 'PUT',
+      cookie: ownerCookie,
+      body: { baseUrl: 'javascript:alert(1)' }
+    });
+    assert.equal(jsBase.status, 400);
+
+    // BUG-4: logout revokes the token; a PIN change revokes old tokens
+    const staffCookie2 = await login(baseUrl, 'staff', '1234');
+    await req(baseUrl, '/api/auth/logout', { method: 'POST', cookie: staffCookie2 });
+    const reusedAfterLogout = await req(baseUrl, '/api/staff/bootstrap', { cookie: staffCookie2 });
+    assert.equal(reusedAfterLogout.status, 401);
+
+    const pinChangeRes = await req(baseUrl, '/api/owner/settings', {
+      method: 'PUT',
+      cookie: ownerCookie,
+      body: { staffPin: '9999' }
+    });
+    assert.equal(pinChangeRes.status, 200);
+    const freshOwnerCookie = (pinChangeRes.headers.getSetCookie
+      ? pinChangeRes.headers.getSetCookie()
+      : [pinChangeRes.headers.get('set-cookie')]
+    )
+      .filter(Boolean)
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    assert.ok(freshOwnerCookie.includes('qr_owner_auth'));
+    const staleStaff = await req(baseUrl, '/api/staff/bootstrap', { cookie: staffCookie2 });
+    assert.equal(staleStaff.status, 401);
+    const staff9999Cookie = await login(baseUrl, 'staff', '9999');
+    const staffBoot9999 = await req(baseUrl, '/api/staff/bootstrap', { cookie: staff9999Cookie });
+    assert.equal(staffBoot9999.status, 200);
+    const restoreRes = await req(baseUrl, '/api/owner/settings', {
+      method: 'PUT',
+      cookie: freshOwnerCookie,
+      body: { staffPin: '1234' }
+    });
+    assert.equal(restoreRes.status, 200);
+
+    // BUG-3: 5 wrong PINs, then lockout (runs last — it blocks the IP)
+    for (let i = 0; i < 5; i++) {
+      const wrong = await req(baseUrl, '/api/auth/login', {
+        method: 'POST',
+        body: { role: 'staff', pin: '0000' }
+      });
+      assert.equal(wrong.status, 401);
+    }
+    const locked = await req(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { role: 'staff', pin: '1234' }
+    });
+    assert.equal(locked.status, 429);
 
     sseController.abort();
     await reader.cancel().catch(() => {});

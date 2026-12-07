@@ -98,6 +98,10 @@ function createDatabase(dbPath) {
 }
 
 function seedDefaults(db) {
+  // Only settings are seeded. 'Zaiqa House' is a sample restaurant name —
+  // the owner can change it in the Owner Panel settings.
+  // No demo tables or menu items are seeded: the owner creates real
+  // tables and menu items from the Owner Panel (/owner).
   const defaultSettings = {
     restaurant_name: 'Zaiqa House',
     currency: 'Rs.',
@@ -112,39 +116,6 @@ function seedDefaults(db) {
   );
   for (const [key, value] of Object.entries(defaultSettings)) {
     insertSetting.run(key, value);
-  }
-
-  const tableCount = db.prepare('SELECT COUNT(*) AS count FROM tables').get().count;
-  if (tableCount === 0) {
-    const now = Date.now();
-    const insertTable = db.prepare(
-      'INSERT INTO tables (number, label, qr_token, active, created_at) VALUES (?, ?, ?, 1, ?)'
-    );
-    insertTable.run(1, 'Table 1', `t1-${generateToken(6)}`, now);
-    insertTable.run(2, 'Table 2', `t2-${generateToken(6)}`, now);
-  }
-
-  const menuCount = db.prepare('SELECT COUNT(*) AS count FROM menu_items').get().count;
-  if (menuCount === 0) {
-    const now = Date.now();
-    const insertItem = db.prepare(
-      'INSERT INTO menu_items (category, name, description, price, is_available, sort_order, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)'
-    );
-    const seedItems = [
-      ['Starters', 'Crispy Chicken Wings', '6 pcs spiced wings with garlic mayo dip', 550, 1],
-      ['Starters', 'Loaded Masala Fries', 'Crispy fries tossed with house chaat spice', 380, 2],
-      ['Mains', 'Chicken Biryani', 'Aromatic basmati rice with tender spiced chicken & raita', 650, 1],
-      ['Mains', 'Mutton Karahi (Half)', 'Fresh tomato & ginger wok-cooked mutton karahi', 1850, 2],
-      ['Mains', 'Garlic Naan', 'Tandoor-baked flatbread brushed with garlic butter', 120, 3],
-      ['BBQ & Grill', 'Chicken Seekh Kabab', '4 charcoal-grilled minced chicken skewers', 720, 1],
-      ['BBQ & Grill', 'Malai Boti Platter', 'Creamy chargrilled chicken cubes with chutney', 890, 2],
-      ['Drinks', 'Mint Margarita', 'Chilled blended mint, lemon & soda', 260, 1],
-      ['Drinks', 'Fresh Lime Soda', 'Sweet & salted sparkling lime cooler', 200, 2],
-      ['Desserts', 'Warm Gulab Jamun', '2 pcs soft khoya dumplings in cardamom syrup', 280, 1]
-    ];
-    for (const [category, name, description, price, sortOrder] of seedItems) {
-      insertItem.run(category, name, description, price, sortOrder, now);
-    }
   }
 }
 

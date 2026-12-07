@@ -135,7 +135,7 @@
                   : `<div class="stepper">
                       <button type="button" data-dec-item="${item.id}">−</button>
                       <span style="min-width: 18px; text-align: center; font-weight: 800;">${qty}</span>
-                      <button type="button" data-inc-item="${item.id}">+</button>
+                      <button type="button" data-inc-item="${item.id}" ${qty >= MAX_QTY_PER_ITEM ? 'disabled' : ''}>+</button>
                     </div>`
             }
           </div>
@@ -144,14 +144,30 @@
       .join('');
   }
 
+  // Items that went sold out (or were removed) while sitting in the cart
+  // are dropped from the order — but the customer must be told, not
+  // silently charged less. Toast once per distinct set of removed items.
+  let lastRemovedKey = '';
   function getCartEntries() {
     const byId = new Map(state.menuItems.map((m) => [m.id, m]));
     const entries = [];
+    const removed = [];
     for (const [idStr, qty] of Object.entries(state.cart)) {
       const item = byId.get(Number(idStr));
       if (item && item.isAvailable && qty > 0) {
         entries.push({ item, quantity: qty });
+      } else if (qty > 0) {
+        removed.push(item ? item.name : 'An item');
       }
+    }
+    if (removed.length > 0) {
+      const key = removed.slice().sort().join('|');
+      if (key !== lastRemovedKey) {
+        lastRemovedKey = key;
+        showToast(`${removed.join(', ')} is now sold out and was removed from your cart.`, true);
+      }
+    } else {
+      lastRemovedKey = '';
     }
     return entries;
   }
@@ -189,7 +205,7 @@
         <div class="stepper">
           <button type="button" data-dec-item="${item.id}">−</button>
           <span style="min-width: 18px; text-align: center; font-weight: 800;">${quantity}</span>
-          <button type="button" data-inc-item="${item.id}">+</button>
+          <button type="button" data-inc-item="${item.id}" ${quantity >= MAX_QTY_PER_ITEM ? 'disabled' : ''}>+</button>
         </div>
       </div>`
       )
@@ -308,12 +324,13 @@
     renderCartBar();
   }
 
+  const MAX_QTY_PER_ITEM = 50; // the server rejects more than 50 per item
   function updateQty(itemId, delta) {
     const next = (state.cart[itemId] || 0) + delta;
     if (next <= 0) {
       delete state.cart[itemId];
     } else {
-      state.cart[itemId] = next;
+      state.cart[itemId] = Math.min(next, MAX_QTY_PER_ITEM);
     }
     saveCart();
     renderMenu();
@@ -423,13 +440,34 @@
     }
   }
 
+  // Re-fetch server state (orders, menu, pending waiter call). Used on SSE
+  // reconnect and when the tab becomes visible again, so a missed event
+  // (e.g. waiter:handled) can't leave the bell stuck on pending.
+  async function refreshState() {
+    const data = await api(
+      `/api/customer/bootstrap?token=${encodeURIComponent(state.token)}&sessionId=${encodeURIComponent(state.sessionId)}`
+    );
+    state.settings = data.settings;
+    state.table = data.table;
+    state.menuItems = data.menuItems;
+    state.orders = data.orders;
+    state.pendingCall = data.pendingCall;
+    renderHeader();
+    renderMenu();
+    renderCartBar();
+    renderOrders();
+  }
+
   function connectSSE() {
     const es = new EventSource(`/api/events/customer?token=${encodeURIComponent(state.token)}`);
     const dot = document.getElementById('live-dot');
 
+    let sseConnectedOnce = false;
     es.onopen = () => {
       dot.textContent = '● Live';
       dot.style.color = 'var(--success)';
+      if (sseConnectedOnce) refreshState().catch(() => {});
+      sseConnectedOnce = true;
     };
     es.onerror = () => {
       dot.textContent = '○ Reconnecting...';
@@ -544,6 +582,11 @@
 
     document.getElementById('place-order-btn').addEventListener('click', handlePlaceOrder);
 
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refreshState().catch(() => {});
+    });
+    window.addEventListener('focus', () => refreshState().catch(() => {}));
+
     // Live order timer ticker on customer Orders screen
     setInterval(() => {
       for (const order of state.orders) {
@@ -568,19 +611,7 @@
     bindEvents();
 
     try {
-      const data = await api(
-        `/api/customer/bootstrap?token=${encodeURIComponent(state.token)}&sessionId=${encodeURIComponent(state.sessionId)}`
-      );
-      state.settings = data.settings;
-      state.table = data.table;
-      state.menuItems = data.menuItems;
-      state.orders = data.orders;
-      state.pendingCall = data.pendingCall;
-
-      renderHeader();
-      renderMenu();
-      renderCartBar();
-      renderOrders();
+      await refreshState();
       connectSSE();
     } catch (err) {
       document.getElementById('app-root').innerHTML =

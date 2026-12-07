@@ -28,7 +28,13 @@ function parseCookies(header = '') {
     if (idx === -1) continue;
     const k = part.slice(0, idx).trim();
     const v = part.slice(idx + 1).trim();
-    if (k) out[k] = decodeURIComponent(v);
+    if (k) {
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v; // a malformed cookie must never crash auth
+      }
+    }
   }
   return out;
 }
@@ -37,11 +43,26 @@ function createApp(options = {}) {
   const db = createDatabase(options.dbPath);
   const service = new RestaurantService(db);
   const hub = new RealtimeHub();
+  // Revoked auth tokens (logout) and failed-login counters (rate limiting).
+  // In-memory only: they reset on restart, and tokens also expire in 12h.
+  const revokedTokens = new Set();
+  const loginAttempts = new Map();
+  const LOGIN_MAX_ATTEMPTS = 5;
+  const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
   const authSecret =
     options.authSecret || process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
 
+  // Tokens live 12h and carry the auth epoch: changing a PIN bumps the
+  // epoch and revokes every token issued before it.
   function signToken(role) {
-    const payload = Buffer.from(JSON.stringify({ role, iat: Date.now() })).toString('base64url');
+    const payload = Buffer.from(
+      JSON.stringify({
+        role,
+        iat: Date.now(),
+        exp: Date.now() + 12 * 60 * 60 * 1000,
+        epoch: service.getAuthEpoch()
+      })
+    ).toString('base64url');
     const sig = crypto.createHmac('sha256', authSecret).update(payload).digest('base64url');
     return `${payload}.${sig}`;
   }
@@ -57,8 +78,15 @@ function createApp(options = {}) {
     if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
       return null;
     }
+    if (revokedTokens.has(token)) return null;
     try {
-      return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (!data || typeof data.exp !== 'number' || Date.now() > data.exp) {
+        revokedTokens.delete(token);
+        return null;
+      }
+      if (data.epoch !== service.getAuthEpoch()) return null;
+      return data;
     } catch {
       return null;
     }
@@ -147,23 +175,48 @@ function createApp(options = {}) {
     const { role, pin } = req.body || {};
     const settings = service.getSettings();
     const cleanPin = String(pin || '').trim();
+    const ip = req.ip || 'unknown';
+    // Secure only on HTTPS so local http:// testing keeps working.
+    const cookieOpts = { httpOnly: true, sameSite: 'lax', path: '/', secure: req.secure };
+
+    const attempt = loginAttempts.get(ip);
+    if (attempt && attempt.blockedUntil && Date.now() < attempt.blockedUntil) {
+      return res.status(429).json({
+        error: 'Too many failed login attempts. Try again in 15 minutes.',
+        code: 'RATE_LIMITED'
+      });
+    }
+
+    function failedLogin() {
+      const rec = loginAttempts.get(ip) || { count: 0, blockedUntil: 0 };
+      rec.count += 1;
+      if (rec.count >= LOGIN_MAX_ATTEMPTS) {
+        rec.blockedUntil = Date.now() + LOGIN_LOCKOUT_MS;
+        rec.count = 0;
+      }
+      loginAttempts.set(ip, rec);
+    }
 
     if (role === 'owner') {
       if (cleanPin !== settings.ownerPin) {
+        failedLogin();
         return res.status(401).json({ error: 'Invalid owner PIN' });
       }
+      loginAttempts.delete(ip);
       const token = signToken('owner');
-      res.cookie('qr_owner_auth', token, { httpOnly: true, sameSite: 'lax', path: '/' });
-      res.cookie('qr_staff_auth', signToken('staff'), { httpOnly: true, sameSite: 'lax', path: '/' });
+      res.cookie('qr_owner_auth', token, cookieOpts);
+      res.cookie('qr_staff_auth', signToken('staff'), cookieOpts);
       return res.json({ ok: true, role: 'owner', token });
     }
 
     if (role === 'staff') {
       if (cleanPin !== settings.staffPin && cleanPin !== settings.ownerPin) {
+        failedLogin();
         return res.status(401).json({ error: 'Invalid staff PIN' });
       }
+      loginAttempts.delete(ip);
       const token = signToken('staff');
-      res.cookie('qr_staff_auth', token, { httpOnly: true, sameSite: 'lax', path: '/' });
+      res.cookie('qr_staff_auth', token, cookieOpts);
       return res.json({ ok: true, role: 'staff', token });
     }
 
@@ -171,6 +224,10 @@ function createApp(options = {}) {
   });
 
   app.post('/api/auth/logout', (req, res) => {
+    // Revoke the presented tokens so a copied cookie stops working.
+    const cookies = parseCookies(req.headers.cookie);
+    if (cookies.qr_staff_auth) revokedTokens.add(cookies.qr_staff_auth);
+    if (cookies.qr_owner_auth) revokedTokens.add(cookies.qr_owner_auth);
     res.clearCookie('qr_staff_auth', { path: '/' });
     res.clearCookie('qr_owner_auth', { path: '/' });
     res.json({ ok: true });
@@ -297,6 +354,16 @@ function createApp(options = {}) {
     hub.addClient(res, { role: 'staff' });
   });
 
+  app.get('/api/events/owner', requireRole('owner'), (_req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive'
+    });
+    res.write(`event: connected\ndata: ${JSON.stringify({ role: 'owner' })}\n\n`);
+    hub.addClient(res, { role: 'owner' });
+  });
+
   // --- Owner APIs ---
   app.get('/api/owner/bootstrap', requireRole('owner'), (req, res) => {
     const port = req.socket.localPort || 3000;
@@ -311,12 +378,21 @@ function createApp(options = {}) {
       lanUrls: getLanAddresses(port),
       tables,
       menuItems: service.listMenuItems({ includeUnavailable: true }),
-      completedOrders: service.listCompletedOrdersWithReviews()
+      completedOrders: service.listCompletedOrdersWithReviews(),
+      itemSales: service.listItemSales()
     });
   });
 
   app.put('/api/owner/settings', requireRole('owner'), (req, res) => {
+    const before = service.getSettings();
     const settings = service.updateSettings(req.body || {});
+    // A PIN change bumped the auth epoch and revoked the caller's tokens:
+    // re-issue fresh ones so the owner stays signed in.
+    if (settings.staffPin !== before.staffPin || settings.ownerPin !== before.ownerPin) {
+      const cookieOpts = { httpOnly: true, sameSite: 'lax', path: '/', secure: req.secure };
+      res.cookie('qr_owner_auth', signToken('owner'), cookieOpts);
+      res.cookie('qr_staff_auth', signToken('staff'), cookieOpts);
+    }
     hub.broadcast('settings:updated', { settings: publicSettings() });
     res.json({ settings });
   });

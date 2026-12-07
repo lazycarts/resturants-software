@@ -8,6 +8,7 @@
     tables: [],
     menuItems: [],
     completedOrders: [],
+    itemSales: [],
     activeTab: 'menu'
   };
 
@@ -100,6 +101,36 @@
         <div style="font-size: 1.6rem; font-weight: 900; color: ${lateCount > 0 ? 'var(--danger)' : 'var(--success)'};">${lateCount}</div>
       </div>`;
 
+    const salesEl = document.getElementById('item-sales-list');
+    const totalQty = state.itemSales.reduce((sum, r) => sum + r.quantitySold, 0);
+    const totalRevenue = state.itemSales.reduce((sum, r) => sum + r.revenue, 0);
+    salesEl.innerHTML = `
+      <div class="card">
+        <h3 style="margin-top: 0;">Item Sales <span style="font-size: 0.8rem; color: var(--muted); font-weight: 600;">(Served orders only)</span></h3>
+        ${state.itemSales.length === 0
+          ? '<div style="color: var(--muted);">Abhi koi item sell nahi hua.</div>'
+          : `<table style="width: 100%; border-collapse: collapse; font-size: 0.92rem;">
+              <thead><tr style="text-align: left; color: var(--muted);">
+                <th style="padding: 6px 4px;">Item</th>
+                <th style="padding: 6px 4px;">Sold</th>
+                <th style="padding: 6px 4px;">Revenue</th>
+              </tr></thead>
+              <tbody>
+                ${state.itemSales.map((r) => `
+                  <tr style="border-top: 1px solid var(--border);">
+                    <td style="padding: 6px 4px; font-weight: 700;">${escapeHtml(r.name)}</td>
+                    <td style="padding: 6px 4px;">${r.quantitySold}</td>
+                    <td style="padding: 6px 4px; font-weight: 700;">${formatPrice(r.revenue, state.settings.currency)}</td>
+                  </tr>`).join('')}
+                <tr style="border-top: 2px solid var(--border); font-weight: 900;">
+                  <td style="padding: 6px 4px;">Total</td>
+                  <td style="padding: 6px 4px;">${totalQty}</td>
+                  <td style="padding: 6px 4px;">${formatPrice(totalRevenue, state.settings.currency)}</td>
+                </tr>
+              </tbody>
+            </table>`}
+      </div>`;
+
     const list = document.getElementById('completed-orders-list');
     if (state.completedOrders.length === 0) {
       list.innerHTML = '<div class="card">Abhi koi completed (Served) order nahi hai.</div>';
@@ -164,6 +195,22 @@
     });
   }
 
+  // Live updates: the server broadcasts order/review/menu events; refresh
+  // the Reviews tab when they arrive (other tabs keep their form state).
+  let ownerEvents = null;
+  let ownerReloadTimer = null;
+  function startOwnerEvents() {
+    if (ownerEvents) return;
+    ownerEvents = new EventSource('/api/events/owner');
+    ownerEvents.onmessage = () => {
+      if (state.activeTab !== 'reviews') return;
+      clearTimeout(ownerReloadTimer);
+      ownerReloadTimer = setTimeout(() => {
+        loadBootstrap().catch(() => {});
+      }, 500);
+    };
+  }
+
   async function loadBootstrap() {
     const data = await api('/api/owner/bootstrap');
     state.settings = data.settings;
@@ -172,11 +219,13 @@
     state.tables = data.tables;
     state.menuItems = data.menuItems;
     state.completedOrders = data.completedOrders;
+    state.itemSales = data.itemSales || [];
 
     document.getElementById('owner-login-card').style.display = 'none';
     document.getElementById('owner-workspace').style.display = 'block';
     document.getElementById('owner-controls').style.display = 'flex';
     renderAll();
+    startOwnerEvents();
   }
 
   function bindEvents() {
@@ -196,6 +245,10 @@
     });
 
     document.getElementById('owner-logout-btn').addEventListener('click', async () => {
+      if (ownerEvents) {
+        ownerEvents.close();
+        ownerEvents = null;
+      }
       await api('/api/auth/logout', { method: 'POST' });
       document.getElementById('owner-workspace').style.display = 'none';
       document.getElementById('owner-controls').style.display = 'none';

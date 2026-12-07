@@ -45,12 +45,27 @@ class RestaurantService {
       ownerPin: 'owner_pin',
       baseUrl: 'base_url'
     };
+    const before = this.getSettings();
     const upsert = this.db.prepare(
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
     );
     for (const [prop, dbKey] of Object.entries(allowed)) {
       if (patch[prop] !== undefined) {
-        if (prop === 'slaMinutes') {
+        if (prop === 'baseUrl') {
+          const v = String(patch[prop]).trim();
+          if (v) {
+            let u;
+            try {
+              u = new URL(v);
+            } catch {
+              throw new AppError(400, 'Base URL must be a valid http(s) URL');
+            }
+            if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password) {
+              throw new AppError(400, 'Base URL must be a valid http(s) URL');
+            }
+          }
+          upsert.run(dbKey, v);
+        } else if (prop === 'slaMinutes') {
           const mins = Number(patch[prop]);
           if (!Number.isFinite(mins) || mins < 1 || mins > 240) {
             throw new AppError(400, 'SLA minutes must be between 1 and 240');
@@ -61,7 +76,33 @@ class RestaurantService {
         }
       }
     }
+    // Changing a PIN (effective value) revokes all issued auth tokens.
+    const effectivePin = (v, def) => {
+      const t = String(v ?? '').trim();
+      return t || def;
+    };
+    if (
+      (patch.staffPin !== undefined && effectivePin(patch.staffPin, '1234') !== before.staffPin) ||
+      (patch.ownerPin !== undefined && effectivePin(patch.ownerPin, '4321') !== before.ownerPin)
+    ) {
+      this.bumpAuthEpoch();
+    }
     return this.getSettings();
+  }
+
+  // Auth token epoch: bumped whenever a PIN changes, so tokens issued
+  // under the old PIN stop working. Starts at 1.
+  getAuthEpoch() {
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'auth_epoch'").get();
+    return Number(row?.value || 1);
+  }
+
+  bumpAuthEpoch() {
+    const next = this.getAuthEpoch() + 1;
+    this.db.prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+    ).run('auth_epoch', String(next));
+    return next;
   }
 
   // --- Tables ---
@@ -212,6 +253,10 @@ class RestaurantService {
     if (!idemKey) {
       throw new AppError(400, 'Idempotency key is required');
     }
+    const cleanNotes = String(notes || '').trim();
+    if (cleanNotes.length > 500) {
+      throw new AppError(400, 'Kitchen notes must be 500 characters or less');
+    }
 
     // Double-tap protection: return existing order if already created with same key
     const existing = this.db
@@ -283,7 +328,7 @@ class RestaurantService {
         sessionId,
         idemKey,
         totalAmount,
-        String(notes || '').trim(),
+        cleanNotes,
         now
       );
       newOrderId = Number(result.lastInsertRowid);
@@ -444,8 +489,17 @@ class RestaurantService {
     if (order.status !== 'Served') {
       throw new AppError(409, 'You can review an order after it has been served');
     }
-    if (clientSessionId && order.client_session_id !== String(clientSessionId)) {
+    // The session is required: without it anyone could review any order.
+    const sessionId = String(clientSessionId || '').trim();
+    if (!sessionId) {
+      throw new AppError(400, 'Client session is required');
+    }
+    if (order.client_session_id !== sessionId) {
       throw new AppError(403, 'Session does not match this order');
+    }
+    const cleanComment = String(comment || '').trim();
+    if (cleanComment.length > 500) {
+      throw new AppError(400, 'Review comment must be 500 characters or less');
     }
     const numRating = Number(rating);
     if (!Number.isInteger(numRating) || numRating < 1 || numRating > 5) {
@@ -462,16 +516,44 @@ class RestaurantService {
       .prepare(
         'INSERT INTO reviews (order_id, table_number, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)'
       )
-      .run(order.id, order.table_number, numRating, String(comment || '').trim(), now);
+      .run(order.id, order.table_number, numRating, cleanComment, now);
     const created = this.db.prepare('SELECT * FROM reviews WHERE id = ?').get(res.lastInsertRowid);
     return { review: this._formatReview(created), alreadySubmitted: false };
   }
 
-  listCompletedOrdersWithReviews() {
+  // Capped: bootstraps must not download the entire order history.
+  listCompletedOrdersWithReviews(limit = 100) {
+    const capped = Math.max(1, Math.min(500, Number(limit) || 100));
     const rows = this.db
-      .prepare("SELECT * FROM orders WHERE status = 'Served' ORDER BY served_at DESC")
-      .all();
+      .prepare("SELECT * FROM orders WHERE status = 'Served' ORDER BY served_at DESC LIMIT ?")
+      .all(capped);
     return this._hydrateOrders(rows);
+  }
+
+  // Per-item sales: only Served orders count as sold. Grouped by menu item
+  // id, showing the item's CURRENT name (falling back to the order-time
+  // snapshot name when the item was deleted), so renames don't split rows.
+  listItemSales() {
+    const rows = this.db
+      .prepare(
+        `SELECT oi.menu_item_id AS menuItemId,
+                COALESCE(mi.name, oi.name) AS name,
+                SUM(oi.quantity) AS quantitySold,
+                SUM(oi.price * oi.quantity) AS revenue
+           FROM order_items oi
+           JOIN orders o ON o.id = oi.order_id
+           LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
+          WHERE o.status = 'Served'
+          GROUP BY oi.menu_item_id
+          ORDER BY quantitySold DESC, revenue DESC`
+      )
+      .all();
+    return rows.map((r) => ({
+      menuItemId: r.menuItemId,
+      name: r.name,
+      quantitySold: r.quantitySold,
+      revenue: r.revenue
+    }));
   }
 
   // --- Helpers ---
