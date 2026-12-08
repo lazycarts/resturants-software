@@ -430,11 +430,46 @@ h3 {
   top: 138px;
   z-index: 20;
   margin: 0 -14px;
-  padding: 0 14px;
+  padding: 0 8px;
   background: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Chevron buttons flanking the strip (like kfcpakistan.com): the strip
+   holds more chips than fit on one screen, so the overflow must be
+   discoverable and tappable, not only swipeable. */
+.strip-nav {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: #fff;
+  color: var(--primary);
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0 0 2px;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.strip-nav:active {
+  transform: scale(0.92);
+}
+
+.strip-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+  box-shadow: none;
 }
 
 .category-strip {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   gap: 4px;
   overflow-x: auto;
@@ -652,6 +687,11 @@ button.menu-item-action:hover {
 
 .cart-bar:active {
   transform: translateX(-50%) scale(0.98);
+}
+
+/* Clearance so the fixed cart bar never hides the last menu card. */
+body.has-cart-bar #menu-list {
+  padding-bottom: 96px;
 }
 
 .modal-backdrop {

@@ -116,6 +116,25 @@
     });
   }
 
+  // Chevron state for the category strip: ‹ disabled at the start, › at the end.
+  function updateStripNav() {
+    const strip = document.getElementById('category-strip');
+    const prevBtn = document.getElementById('strip-prev');
+    const nextBtn = document.getElementById('strip-next');
+    if (!strip || !prevBtn || !nextBtn) return;
+    const max = strip.scrollWidth - strip.clientWidth;
+    prevBtn.disabled = strip.scrollLeft <= 4;
+    nextBtn.disabled = strip.scrollLeft >= max - 4;
+  }
+
+  // True while a mouse-drag scroll of the strip just happened, so the click
+  // that follows the drag doesn't accidentally jump to a category.
+  let stripDragged = false;
+  // Scroll-spy ignores scroll events briefly after a chip tap, so the
+  // smooth scroll to the tapped section doesn't flicker through the
+  // categories it passes on the way there.
+  let spyPausedUntil = 0;
+
   // Item action bar: red "RS X | + ADD" bar, stepper when in cart,
   // grey SOLD OUT bar, green "✓ ADDED" flash right after adding.
   let justAddedId = null;
@@ -157,6 +176,7 @@
 
   function renderMenu() {
     renderCategories();
+    updateStripNav();
     const list = document.getElementById('menu-list');
     const q = state.searchQuery.trim().toLowerCase();
 
@@ -224,7 +244,9 @@
   function renderCartBar() {
     const entries = getCartEntries();
     const bar = document.getElementById('cart-bar');
-    if (entries.length === 0 || state.activeView !== 'menu') {
+    const visible = entries.length > 0 && state.activeView === 'menu';
+    document.body.classList.toggle('has-cart-bar', visible);
+    if (!visible) {
       bar.style.display = 'none';
       return;
     }
@@ -596,6 +618,10 @@
     document.getElementById('waiter-bell-btn').addEventListener('click', handleWaiterBell);
 
     document.getElementById('category-strip').addEventListener('click', (e) => {
+      if (stripDragged) {
+        stripDragged = false;
+        return;
+      }
       const btn = e.target.closest('[data-category]');
       if (!btn) return;
       const cat = btn.dataset.category;
@@ -607,6 +633,7 @@
       }
       state.activeCategory = cat;
       updateCategoryChips();
+      spyPausedUntil = Date.now() + 700;
       if (cat === 'All') {
         if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
@@ -638,21 +665,89 @@
         requestAnimationFrame(() => {
           spyTicking = false;
           if (state.activeView !== 'menu' || state.searchQuery.trim()) return;
-          const line = 200; // just below the sticky header + category strip
+          if (Date.now() < spyPausedUntil) return;
+          const sections = [...document.querySelectorAll('[data-category-section]')];
+          if (sections.length === 0) return;
+          // At the very top, "All" is active; at the very bottom, the last
+          // section is active even if its heading never crossed the line
+          // (short last section). Otherwise the active section is the last
+          // one whose heading has passed under the sticky header + strip
+          // (bottom edge ~202px, so the line sits just below it at 240).
           let current = 'All';
-          document.querySelectorAll('[data-category-section]').forEach((sec) => {
-            if (sec.getBoundingClientRect().top <= line) {
-              current = sec.dataset.categorySection;
-            }
-          });
+          if (window.scrollY < 10) {
+            current = 'All';
+          } else if (
+            window.innerHeight + window.scrollY >=
+            document.documentElement.scrollHeight - 8
+          ) {
+            current = sections[sections.length - 1].dataset.categorySection;
+          } else {
+            const line = 240;
+            sections.forEach((sec) => {
+              if (sec.getBoundingClientRect().top <= line) {
+                current = sec.dataset.categorySection;
+              }
+            });
+          }
           if (current !== state.activeCategory) {
             state.activeCategory = current;
             updateCategoryChips();
+            // Keep the active chip visible in the strip as you scroll.
+            const activeBtn = document.querySelector(
+              `#category-strip [data-category="${window.CSS && CSS.escape ? CSS.escape(current) : current}"]`
+            );
+            if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+              activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+            }
           }
         });
       },
       { passive: true }
     );
+
+    // Category strip chevrons + mouse drag-to-scroll (touch already
+    // scrolls natively). The strip holds more chips than fit on screen,
+    // so the overflow has to be discoverable without swiping.
+    const strip = document.getElementById('category-strip');
+    const stripPrev = document.getElementById('strip-prev');
+    const stripNext = document.getElementById('strip-next');
+    if (strip && stripPrev && stripNext) {
+      stripPrev.addEventListener('click', () => {
+        if (typeof strip.scrollBy === 'function') {
+          strip.scrollBy({ left: -strip.clientWidth * 0.7, behavior: 'smooth' });
+        }
+      });
+      stripNext.addEventListener('click', () => {
+        if (typeof strip.scrollBy === 'function') {
+          strip.scrollBy({ left: strip.clientWidth * 0.7, behavior: 'smooth' });
+        }
+      });
+      strip.addEventListener('scroll', updateStripNav, { passive: true });
+      window.addEventListener('resize', updateStripNav);
+      updateStripNav();
+
+      let stripDragging = false;
+      let stripDragStartX = 0;
+      let stripDragStartLeft = 0;
+      strip.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        stripDragging = true;
+        stripDragged = false;
+        stripDragStartX = e.clientX;
+        stripDragStartLeft = strip.scrollLeft;
+      });
+      strip.addEventListener('pointermove', (e) => {
+        if (!stripDragging) return;
+        const dx = e.clientX - stripDragStartX;
+        if (Math.abs(dx) > 6) stripDragged = true;
+        if (stripDragged) strip.scrollLeft = stripDragStartLeft - dx;
+      });
+      const endStripDrag = () => {
+        stripDragging = false;
+      };
+      strip.addEventListener('pointerup', endStripDrag);
+      strip.addEventListener('pointerleave', endStripDrag);
+    }
 
     document.addEventListener('click', (e) => {
       const add = e.target.closest('[data-add-item]');
