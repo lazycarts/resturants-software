@@ -34,6 +34,7 @@
     orders: [],
     pendingCall: null,
     activeCategory: 'All',
+    searchQuery: '',
     activeView: 'menu',
     cart: {}, // menuItemId -> quantity
     checkoutKey: newIdempotencyKey(),
@@ -108,44 +109,86 @@
       .join('');
   }
 
+  // Toggle the active chip without re-rendering the strip (used by scroll-spy).
+  function updateCategoryChips() {
+    document.querySelectorAll('#category-strip [data-category]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.category === state.activeCategory);
+    });
+  }
+
+  // Item action bar: red "RS X | + ADD" bar, stepper when in cart,
+  // grey SOLD OUT bar, green "✓ ADDED" flash right after adding.
+  let justAddedId = null;
+  let justAddedTimer = null;
+  function renderItemAction(item, qty, soldOut) {
+    if (soldOut) {
+      return `<div class="menu-item-action sold-out-bar"><span>Sold Out</span></div>`;
+    }
+    if (justAddedId === item.id) {
+      return `<button type="button" class="menu-item-action added" data-add-item="${item.id}"><span>✓ Added</span></button>`;
+    }
+    if (qty === 0) {
+      return `<button type="button" class="menu-item-action" data-add-item="${item.id}">
+        <span>${formatPrice(item.price, state.settings.currency)}</span>
+        <span class="menu-item-action-sep">|</span>
+        <span>+ Add</span>
+      </button>`;
+    }
+    return `<div class="menu-item-action stepper-bar">
+      <button type="button" data-dec-item="${item.id}" aria-label="Decrease quantity">−</button>
+      <span class="stepper-qty">${qty}</span>
+      <button type="button" data-inc-item="${item.id}" ${qty >= MAX_QTY_PER_ITEM ? 'disabled' : ''} aria-label="Increase quantity">+</button>
+    </div>`;
+  }
+
+  function renderItemCard(item) {
+    const qty = state.cart[item.id] || 0;
+    const soldOut = !item.isAvailable;
+    return `
+      <div class="menu-item-card ${soldOut ? 'sold-out' : ''}">
+        <div class="menu-item-body">
+          <div class="menu-item-category">${escapeHtml(item.category)}</div>
+          <div class="menu-item-name">${escapeHtml(item.name)}</div>
+          ${item.description ? `<div class="menu-item-desc">${escapeHtml(item.description)}</div>` : ''}
+        </div>
+        ${renderItemAction(item, qty, soldOut)}
+      </div>`;
+  }
+
   function renderMenu() {
     renderCategories();
     const list = document.getElementById('menu-list');
-    const filtered = state.menuItems.filter(
-      (item) => state.activeCategory === 'All' || item.category === state.activeCategory
-    );
+    const q = state.searchQuery.trim().toLowerCase();
 
-    if (filtered.length === 0) {
-      list.innerHTML = '<div class="card">No items in this category yet.</div>';
+    // Search mode: flat results across all categories.
+    if (q) {
+      const filtered = state.menuItems.filter((item) => item.name.toLowerCase().includes(q));
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="card">No items match "${escapeHtml(state.searchQuery.trim())}".</div>`;
+        return;
+      }
+      list.innerHTML =
+        `<div class="search-meta">${filtered.length} result${filtered.length > 1 ? 's' : ''} for "${escapeHtml(state.searchQuery.trim())}"</div>` +
+        filtered.map(renderItemCard).join('');
       return;
     }
 
-    list.innerHTML = filtered
-      .map((item) => {
-        const qty = state.cart[item.id] || 0;
-        const soldOut = !item.isAvailable;
+    if (state.menuItems.length === 0) {
+      list.innerHTML = '<div class="card">No items on the menu yet.</div>';
+      return;
+    }
+
+    // Browse mode: all items grouped by category into sections,
+    // so the sticky strip can scroll-spy as the user scrolls.
+    const categories = [...new Set(state.menuItems.map((m) => m.category))];
+    list.innerHTML = categories
+      .map((cat) => {
+        const items = state.menuItems.filter((m) => m.category === cat);
         return `
-        <div class="menu-item-card ${soldOut ? 'sold-out' : ''}">
-          <div style="flex: 1;">
-            <div style="font-size: 0.76rem; font-weight: 700; color: var(--primary); text-transform: uppercase;">${escapeHtml(item.category)}</div>
-            <div style="font-weight: 700; font-size: 1.02rem; margin-top: 2px;">${escapeHtml(item.name)}</div>
-            ${item.description ? `<div style="font-size: 0.85rem; color: var(--muted); margin-top: 2px;">${escapeHtml(item.description)}</div>` : ''}
-            <div style="font-weight: 800; margin-top: 6px;">${formatPrice(item.price, state.settings.currency)}</div>
-          </div>
-          <div>
-            ${
-              soldOut
-                ? '<span class="badge badge-served">Sold Out</span>'
-                : qty === 0
-                  ? `<button type="button" class="btn btn-primary btn-sm" data-add-item="${item.id}">+ Add</button>`
-                  : `<div class="stepper">
-                      <button type="button" data-dec-item="${item.id}">−</button>
-                      <span style="min-width: 18px; text-align: center; font-weight: 800;">${qty}</span>
-                      <button type="button" data-inc-item="${item.id}" ${qty >= MAX_QTY_PER_ITEM ? 'disabled' : ''}>+</button>
-                    </div>`
-            }
-          </div>
-        </div>`;
+        <section class="menu-section" data-category-section="${escapeHtml(cat)}">
+          <h3 class="section-title menu-section-title">${escapeHtml(cat)}</h3>
+          ${items.map(renderItemCard).join('')}
+        </section>`;
       })
       .join('');
   }
@@ -188,7 +231,7 @@
     const count = entries.reduce((sum, e) => sum + e.quantity, 0);
     const total = entries.reduce((sum, e) => sum + e.item.price * e.quantity, 0);
     document.getElementById('cart-summary').textContent =
-      `${count} item${count > 1 ? 's' : ''} · ${formatPrice(total, state.settings.currency)}`;
+      `${count} Item${count > 1 ? 's' : ''} | ${formatPrice(total, state.settings.currency)}`;
     bar.style.display = 'flex';
   }
 
@@ -327,12 +370,14 @@
     document.getElementById('tab-orders').classList.toggle('active', view === 'orders');
     document.getElementById('view-menu').style.display = view === 'menu' ? 'block' : 'none';
     document.getElementById('view-orders').style.display = view === 'orders' ? 'block' : 'none';
+    document.getElementById('menu-search-row').style.display = view === 'menu' ? 'block' : 'none';
     renderCartBar();
   }
 
   const MAX_QTY_PER_ITEM = 50; // the server rejects more than 50 per item
   function updateQty(itemId, delta) {
-    const next = (state.cart[itemId] || 0) + delta;
+    const prevQty = state.cart[itemId] || 0;
+    const next = prevQty + delta;
     if (next <= 0) {
       delete state.cart[itemId];
     } else {
@@ -342,6 +387,16 @@
     renderMenu();
     renderCartBar();
     renderCartModal();
+    // Brief "✓ Added" flash on the action bar when an item is first added.
+    if (delta > 0 && prevQty === 0 && state.cart[itemId]) {
+      justAddedId = itemId;
+      renderMenu();
+      clearTimeout(justAddedTimer);
+      justAddedTimer = setTimeout(() => {
+        justAddedId = null;
+        renderMenu();
+      }, 900);
+    }
   }
 
   function upsertOrder(order) {
@@ -543,9 +598,61 @@
     document.getElementById('category-strip').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-category]');
       if (!btn) return;
-      state.activeCategory = btn.dataset.category;
+      const cat = btn.dataset.category;
+      // A category tap while searching clears the search first.
+      if (state.searchQuery) {
+        state.searchQuery = '';
+        document.getElementById('menu-search').value = '';
+        renderMenu();
+      }
+      state.activeCategory = cat;
+      updateCategoryChips();
+      if (cat === 'All') {
+        if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const section = document.querySelector(
+        `[data-category-section="${window.CSS && CSS.escape ? CSS.escape(cat) : cat}"]`
+      );
+      if (section && typeof section.scrollIntoView === 'function') {
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      if (typeof btn.scrollIntoView === 'function') {
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      }
+    });
+
+    // Live search: filters items by name as you type.
+    document.getElementById('menu-search').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
       renderMenu();
     });
+
+    // Scroll-spy: highlight the category chip for the section in view.
+    let spyTicking = false;
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (spyTicking) return;
+        spyTicking = true;
+        requestAnimationFrame(() => {
+          spyTicking = false;
+          if (state.activeView !== 'menu' || state.searchQuery.trim()) return;
+          const line = 200; // just below the sticky header + category strip
+          let current = 'All';
+          document.querySelectorAll('[data-category-section]').forEach((sec) => {
+            if (sec.getBoundingClientRect().top <= line) {
+              current = sec.dataset.categorySection;
+            }
+          });
+          if (current !== state.activeCategory) {
+            state.activeCategory = current;
+            updateCategoryChips();
+          }
+        });
+      },
+      { passive: true }
+    );
 
     document.addEventListener('click', (e) => {
       const add = e.target.closest('[data-add-item]');

@@ -9,7 +9,9 @@ window.QRApp = {
   },
 
   formatPrice(amount, currency = 'Rs.') {
-    return `${currency} ${Number(amount || 0).toLocaleString()}`;
+    // KFC display format: "RS 1,050" (RS + thousands comma).
+    const symbol = currency === 'Rs.' ? 'RS' : currency;
+    return `${symbol} ${Number(amount || 0).toLocaleString()}`;
   },
 
   formatDuration(ms) {

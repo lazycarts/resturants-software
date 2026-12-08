@@ -1,10 +1,15 @@
+/* ============================================================
+   KFC QR Ordering — Design System
+   Tokens from kfcpakistan.com: red #E4002B, page bg #F1F3F6,
+   white cards, Barlow Condensed (display) + Inter (body).
+   ============================================================ */
 :root {
-  --bg: #fdf6f6;
+  --bg: #f1f3f6;
   --surface: #ffffff;
-  --surface-alt: #f9ecec;
-  --text: #1c1917;
-  --muted: #6b645c;
-  --border: #ecd9d9;
+  --surface-alt: #fde8eb;
+  --text: #1a1a1a;
+  --muted: #6f7276;
+  --border: #e4e7eb;
   --primary: #e4002b;
   --primary-hover: #b30022;
   --primary-soft: #fde8eb;
@@ -16,8 +21,12 @@
   --danger-soft: #fee2e2;
   --info: #1d4ed8;
   --info-soft: #dbeafe;
-  --radius: 14px;
-  --shadow: 0 2px 10px rgba(28, 25, 23, 0.06);
+  --radius: 20px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 4px 16px rgba(16, 24, 40, 0.06);
+  --shadow-lg: 0 8px 28px rgba(16, 24, 40, 0.12);
+  --font-display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 * {
@@ -26,7 +35,7 @@
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-body);
   background: var(--bg);
   color: var(--text);
   line-height: 1.45;
@@ -48,16 +57,44 @@ button {
   cursor: pointer;
 }
 
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+  color: var(--text);
+}
+
+/* Section heading with a small red square bullet */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.section-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  background: var(--primary);
+  border-radius: 2px;
+}
+
 .container {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 20px 16px 40px;
 }
 
 .mobile-container {
   max-width: 540px;
   margin: 0 auto;
-  padding: 0 14px 96px;
+  padding: 0 14px 110px;
 }
 
 .card {
@@ -65,7 +102,7 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 16px;
+  padding: 20px;
 }
 
 .btn {
@@ -73,12 +110,16 @@ button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  padding: 10px 16px;
-  font-weight: 600;
-  font-size: 0.95rem;
-  transition: background 0.15s ease, transform 0.08s ease, opacity 0.15s ease;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 10px 18px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.08s ease, opacity 0.15s ease;
 }
 
 .btn:active:not(:disabled) {
@@ -92,11 +133,15 @@ button {
 
 .btn-primary {
   background: var(--primary);
+  border-color: var(--primary);
   color: #fff;
 }
 
+/* Hover invert: white fill, red outline, red text */
 .btn-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: #fff;
+  color: var(--primary);
+  border-color: var(--primary);
 }
 
 .btn-secondary {
@@ -107,26 +152,31 @@ button {
 
 .btn-secondary:hover:not(:disabled) {
   background: var(--surface-alt);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .btn-success {
   background: var(--success);
+  border-color: var(--success);
   color: #fff;
 }
 
 .btn-warning {
   background: var(--warning);
+  border-color: var(--warning);
   color: #fff;
 }
 
 .btn-danger {
   background: var(--danger);
+  border-color: var(--danger);
   color: #fff;
 }
 
 .btn-sm {
   padding: 6px 12px;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   border-radius: 8px;
 }
 
@@ -134,7 +184,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
@@ -170,9 +220,10 @@ button {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.97);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 8px rgba(16, 24, 40, 0.05);
 }
 
 .topbar-inner {
@@ -201,7 +252,7 @@ button {
 .input {
   width: 100%;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: #fff;
   color: var(--text);
@@ -219,19 +270,24 @@ button {
 }
 
 .tab-btn {
-  padding: 8px 14px;
+  padding: 8px 16px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
-  font-weight: 600;
-  font-size: 0.9rem;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .tab-btn.active {
-  background: var(--text);
+  background: var(--primary);
   color: #fff;
-  border-color: var(--text);
+  border-color: var(--primary);
 }
 
 .toast {
@@ -242,14 +298,16 @@ button {
   z-index: 100;
   background: var(--text);
   color: #fff;
-  padding: 10px 18px;
-  border-radius: 999px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  border-left: 4px solid var(--primary);
   font-size: 0.9rem;
   font-weight: 600;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-lg);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
+  max-width: calc(100% - 32px);
 }
 
 .toast.show {
@@ -258,16 +316,79 @@ button {
 
 .toast.error {
   background: var(--danger);
+  border-left-color: #fff;
 }
 
-/* Customer specific */
+/* ---- Animations ---- */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Skeleton loading cards */
+.skeleton {
+  background: linear-gradient(90deg, #eceff3 25%, #f7f8fa 50%, #eceff3 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite linear;
+  border-radius: 8px;
+}
+
+.skeleton-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.skeleton-line {
+  height: 14px;
+  margin-bottom: 10px;
+}
+
+.skeleton-line.short {
+  width: 40%;
+}
+
+.skeleton-line.mid {
+  width: 70%;
+}
+
+.skeleton-bar {
+  height: 40px;
+  border-radius: var(--radius-sm);
+  margin-top: 14px;
+}
+
+/* ---- Customer menu ---- */
 .table-pill {
   background: var(--primary-soft);
   color: var(--primary);
   padding: 6px 12px;
   border-radius: 999px;
+  font-family: var(--font-display);
+  font-style: italic;
   font-weight: 800;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .waiter-btn {
@@ -288,33 +409,196 @@ button {
   border-color: #d97706;
 }
 
+/* Search box row under the sticky header */
+.menu-search-row {
+  max-width: 540px;
+  margin: 0 auto;
+  padding: 0 14px 12px;
+}
+
+.menu-search-input {
+  border-radius: 999px;
+  padding: 11px 18px;
+  font-size: 0.95rem;
+  box-shadow: var(--shadow);
+}
+
+/* Sticky category strip: full-bleed bar that stays under the header.
+   Header is ~138px tall (brand row + search row), so the strip pins there. */
+.category-strip-wrap {
+  position: sticky;
+  top: 138px;
+  z-index: 20;
+  margin: 0 -14px;
+  padding: 0 14px;
+  background: var(--bg);
+}
+
 .category-strip {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   overflow-x: auto;
-  padding: 12px 0;
+  padding: 12px 16px 12px 0;
   scrollbar-width: none;
+  scroll-padding-right: 16px;
+  /* Fade mask so the last chip never hard-cuts at the right edge */
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 88%, transparent 100%);
 }
 
 .category-strip::-webkit-scrollbar {
   display: none;
 }
 
+/* Category chips: underline style (scroll-spy), not pills */
+.category-strip .tab-btn {
+  flex: 0 0 auto;
+  border: none;
+  border-radius: 8px 8px 0 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  padding: 8px 12px;
+  font-size: 1.15rem;
+  white-space: nowrap;
+}
+
+.category-strip .tab-btn.active {
+  background: transparent;
+  color: var(--primary);
+  border-color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.menu-section {
+  scroll-margin-top: 200px;
+  animation: fadeUp 0.35s ease both;
+}
+
+.menu-section-title {
+  margin: 22px 0 12px;
+  font-size: 1.5rem;
+}
+
+.search-meta {
+  margin: 14px 0 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .menu-item-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  margin-bottom: 10px;
+  box-shadow: var(--shadow);
+  margin-bottom: 12px;
+  overflow: hidden;
+  animation: fadeUp 0.3s ease both;
 }
 
 .menu-item-card.sold-out {
   opacity: 0.6;
-  background: #faf9f7;
+}
+
+.menu-item-body {
+  padding: 16px 16px 12px;
+}
+
+.menu-item-name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 1.45rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.menu-item-desc {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.menu-item-category {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+}
+
+/* Red bottom action bar: "RS 600 | + ADD" — the whole bar adds to cart */
+.menu-item-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: none;
+  background: var(--primary);
+  color: #fff;
+  padding: 12px 16px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 1.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transition: background 0.15s ease;
+}
+
+button.menu-item-action:hover {
+  background: var(--primary-hover);
+}
+
+.menu-item-action-sep {
+  opacity: 0.5;
+  font-style: normal;
+}
+
+.menu-item-action.added {
+  background: var(--success);
+}
+
+.menu-item-action.sold-out-bar {
+  background: #9ca3af;
+  cursor: default;
+}
+
+/* Stepper inside the red action bar */
+.stepper-bar {
+  cursor: default;
+}
+
+.stepper-bar button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  background: transparent;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stepper-bar button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.stepper-bar button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.stepper-qty {
+  min-width: 24px;
+  text-align: center;
+  font-size: 1.3rem;
 }
 
 .stepper {
@@ -353,6 +637,21 @@ button {
   justify-content: space-between;
   box-shadow: 0 10px 28px rgba(228, 0, 43, 0.35);
   border: none;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 1.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  transition: background 0.15s ease, transform 0.08s ease;
+}
+
+.cart-bar:hover {
+  background: var(--primary-hover);
+}
+
+.cart-bar:active {
+  transform: translateX(-50%) scale(0.98);
 }
 
 .modal-backdrop {
@@ -373,6 +672,7 @@ button {
   background: var(--surface);
   border-radius: 20px 20px 0 0;
   padding: 20px;
+  animation: fadeUp 0.25s ease both;
 }
 
 .modal-dialog {
@@ -385,11 +685,63 @@ button {
   max-width: 480px;
 }
 
-/* Staff dashboard */
+/* ---- Hub ---- */
+.hero {
+  background: var(--primary);
+  color: #fff;
+  border-radius: 24px;
+  padding: 28px 24px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow);
+}
+
+.hero-title {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: clamp(2.2rem, 7vw, 3.2rem);
+  text-transform: uppercase;
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+  margin: 0;
+  color: #fff;
+}
+
+.hero-sub {
+  margin: 10px 0 0;
+  font-size: 0.95rem;
+  opacity: 0.92;
+  color: #fff;
+}
+
+.branch-table-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--primary);
+  border-radius: 18px;
+  padding: 16px;
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+
+.hub-feature-card h3 {
+  margin-top: 0;
+}
+
+.site-footer {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+/* ---- Staff dashboard ---- */
 .staff-grid {
   display: grid;
   grid-template-columns: 340px 1fr;
-  gap: 16px;
+  gap: 20px;
   align-items: start;
 }
 
@@ -402,9 +754,10 @@ button {
 .table-group {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 14px;
-  margin-bottom: 14px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+  margin-bottom: 16px;
 }
 
 .table-group-header {
@@ -424,12 +777,13 @@ button {
 
 .order-card {
   border: 1.5px solid var(--border);
-  border-radius: 12px;
-  padding: 12px;
+  border-radius: 16px;
+  padding: 14px;
   background: #fff;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  animation: fadeUp 0.3s ease both;
 }
 
 .order-card.is-overdue {
@@ -455,8 +809,8 @@ button {
 .waiter-call-card {
   border: 2px solid #f59e0b;
   background: #fffbeb;
-  border-radius: 12px;
-  padding: 12px;
+  border-radius: 16px;
+  padding: 14px;
   margin-bottom: 10px;
   display: flex;
   align-items: center;
@@ -490,16 +844,18 @@ button {
   justify-content: center;
   background: var(--primary);
   color: #fff;
-  font-weight: 900;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
   letter-spacing: 0.08em;
   border-radius: 8px;
   padding: 4px 10px;
-  font-size: 1.05rem;
+  font-size: 1.15rem;
   line-height: 1.2;
 }
 
 .brand-mark.lg {
-  font-size: 1.5rem;
+  font-size: 1.6rem;
   padding: 6px 14px;
   border-radius: 10px;
 }
@@ -513,11 +869,12 @@ button {
 
 .qr-card {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 18px;
   background: #fff;
   padding: 16px;
   text-align: center;
   break-inside: avoid;
+  box-shadow: var(--shadow);
 }
 
 .qr-svg-wrap svg {

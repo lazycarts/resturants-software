@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KFC Faisalabad — QR Ordering</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/styles.css" />
 </head>
 <body>
@@ -24,17 +27,22 @@
   </header>
 
   <main class="container" style="margin-top: 12px;">
-    <div class="card" style="margin-bottom: 16px;">
-      <h2 style="margin: 0 0 4px;">Apni branch choose karein</h2>
+    <section class="hero">
+      <h1 class="hero-title">KFC Faisalabad</h1>
+      <p class="hero-sub">Kohinoor · D Ground — table ka QR scan karein, phone se order karein, no app needed.</p>
+    </section>
+
+    <div class="card" style="margin-bottom: 20px;">
+      <h2 class="section-title" style="margin: 0 0 4px;">Apni branch choose karein</h2>
       <p style="margin: 0 0 14px; color: var(--muted);">
         Har branch ki apni tables aur QR codes hain — table ka QR scan karein ya neeche se customer menu kholein.
       </p>
       <div id="branch-sections"></div>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
-      <div class="card">
-        <h3 style="margin-top: 0;">Staff Dashboard (Kitchen &amp; Waiters)</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;">
+      <div class="card hub-feature-card">
+        <h3 class="section-title">Staff Dashboard (Kitchen &amp; Waiters)</h3>
         <p style="color: var(--muted); font-size: 0.92rem;">
           Branch-wise live orders, independent per-order timers, red alert &amp; sound beep after 30 minutes, plus waiter call notifications.
         </p>
@@ -42,8 +50,8 @@
         <a href="/staff" class="btn btn-primary">Open Staff Dashboard</a>
       </div>
 
-      <div class="card">
-        <h3 style="margin-top: 0;">Owner Panel</h3>
+      <div class="card hub-feature-card">
+        <h3 class="section-title">Owner Panel</h3>
         <p style="color: var(--muted); font-size: 0.92rem;">
           KFC menu &amp; prices, sold-out items, branches &amp; tables, QR print, per-branch sales aur completed order ratings.
         </p>
@@ -51,14 +59,16 @@
         <a href="/owner" class="btn btn-secondary">Open Owner Panel</a>
       </div>
 
-      <div class="card">
-        <h3 style="margin-top: 0;">Wi-Fi LAN Access (Real Phones)</h3>
+      <div class="card hub-feature-card">
+        <h3 class="section-title">Wi-Fi LAN Access (Real Phones)</h3>
         <p style="color: var(--muted); font-size: 0.92rem;">
           Open one of these URLs on phones/tablets connected to the same Wi-Fi (or set a public Base URL in Owner Settings before printing QRs):
         </p>
         <ul id="lan-list" style="padding-left: 18px; margin: 0; font-size: 0.9rem;"></ul>
       </div>
     </div>
+
+    <footer class="site-footer">KFC Faisalabad · Kohinoor &amp; D Ground — Scan. Order. Enjoy.</footer>
   </main>
 
   <script src="/assets/common.js"></script>
@@ -80,14 +90,14 @@
         sections.innerHTML = branches.map((b) => `
           <div style="margin-bottom: 18px;">
             <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
-              <h3 style="margin: 0;">${QRApp.escapeHtml(b.name)}</h3>
+              <h3 class="section-title" style="margin: 0;">${QRApp.escapeHtml(b.name)}</h3>
               <span style="font-size: 0.85rem; color: var(--muted);">${QRApp.escapeHtml([b.address, b.city].filter(Boolean).join(', '))} · ${b.tables.length} tables</span>
             </div>
             <div class="qr-grid" style="grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));">
               ${b.tables.length === 0
                 ? '<div class="card" style="box-shadow: none; background: var(--surface-alt);">Is branch ki koi active table nahi hai — Owner Panel se table add karein.</div>'
                 : b.tables.map((t) => `
-                  <div class="card" style="box-shadow: none; background: var(--surface-alt);">
+                  <div class="card branch-table-card">
                     <div style="font-weight: 800; font-size: 1.1rem; margin-bottom: 4px;">${QRApp.escapeHtml(t.label)}</div>
                     <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; word-break: break-all;">/m/${QRApp.escapeHtml(t.qrToken)}</div>
                     <a href="/m/${encodeURIComponent(t.qrToken)}" class="btn btn-primary btn-sm" style="width: 100%;">Open Customer Menu</a>
