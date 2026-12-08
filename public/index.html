@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Restaurant QR Ordering — Pilot Hub</title>
+  <title>KFC Faisalabad — QR Ordering</title>
   <link rel="stylesheet" href="/assets/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div>
-        <strong id="hub-name" style="font-size: 1.15rem;">Restaurant QR Ordering</strong>
-        <div style="font-size: 0.82rem; color: var(--muted);">Table QR Menu · Live Kitchen &amp; Waiter · Owner Panel</div>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <span class="brand-mark lg">KFC</span>
+        <div>
+          <strong id="hub-name" style="font-size: 1.15rem;">KFC Faisalabad</strong>
+          <div id="hub-subtitle" style="font-size: 0.82rem; color: var(--muted);">Table QR Menu · Live Kitchen &amp; Waiter · Owner Panel</div>
+        </div>
       </div>
       <div style="display: flex; gap: 8px;">
         <a href="/staff" class="btn btn-primary btn-sm">Staff Dashboard</a>
@@ -22,18 +25,18 @@
 
   <main class="container" style="margin-top: 12px;">
     <div class="card" style="margin-bottom: 16px;">
-      <h2 style="margin: 0 0 8px;">2-Table Pilot Quick Launch</h2>
+      <h2 style="margin: 0 0 4px;">Apni branch choose karein</h2>
       <p style="margin: 0 0 14px; color: var(--muted);">
-        Simulate scanning two separate table QR codes on two phones while running the Staff Dashboard on one tablet.
+        Har branch ki apni tables aur QR codes hain — table ka QR scan karein ya neeche se customer menu kholein.
       </p>
-      <div id="table-links" class="qr-grid" style="grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));"></div>
+      <div id="branch-sections"></div>
     </div>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
       <div class="card">
         <h3 style="margin-top: 0;">Staff Dashboard (Kitchen &amp; Waiters)</h3>
         <p style="color: var(--muted); font-size: 0.92rem;">
-          Live orders grouped by table, independent per-order timers, red alert &amp; sound beep after 30 minutes, plus waiter call notifications.
+          Branch-wise live orders, independent per-order timers, red alert &amp; sound beep after 30 minutes, plus waiter call notifications.
         </p>
         <p style="font-size: 0.88rem; margin-bottom: 12px;">Default Staff PIN: <strong>1234</strong></p>
         <a href="/staff" class="btn btn-primary">Open Staff Dashboard</a>
@@ -42,7 +45,7 @@
       <div class="card">
         <h3 style="margin-top: 0;">Owner Panel</h3>
         <p style="color: var(--muted); font-size: 0.92rem;">
-          Update menu items &amp; prices, toggle sold-out items, add tables &amp; print QR cards, and view completed order ratings.
+          KFC menu &amp; prices, sold-out items, branches &amp; tables, QR print, per-branch sales aur completed order ratings.
         </p>
         <p style="font-size: 0.88rem; margin-bottom: 12px;">Default Owner PIN: <strong>4321</strong></p>
         <a href="/owner" class="btn btn-secondary">Open Owner Panel</a>
@@ -64,13 +67,33 @@
       try {
         const data = await QRApp.api('/api/pilot/overview');
         document.getElementById('hub-name').textContent = data.settings.restaurantName;
+        document.title = `${data.settings.restaurantName} — QR Ordering`;
+        const branchNames = (data.branches || []).map((b) => b.name).join(' · ');
+        const cities = [...new Set((data.branches || []).map((b) => b.city).filter(Boolean))].join(', ');
+        document.getElementById('hub-subtitle').textContent =
+          `${branchNames ? `${branchNames} — ` : ''}Table QR Menu · Live Kitchen & Waiter · Owner Panel${cities ? ` · ${cities}` : ''}`;
 
-        const linksWrap = document.getElementById('table-links');
-        linksWrap.innerHTML = data.tables.map((t) => `
-          <div class="card" style="box-shadow: none; background: var(--surface-alt);">
-            <div style="font-weight: 800; font-size: 1.1rem; margin-bottom: 4px;">${QRApp.escapeHtml(t.label)}</div>
-            <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; word-break: break-all;">/m/${QRApp.escapeHtml(t.qrToken)}</div>
-            <a href="/m/${encodeURIComponent(t.qrToken)}" class="btn btn-primary btn-sm" style="width: 100%;">Open Customer Menu</a>
+        const sections = document.getElementById('branch-sections');
+        const branches = data.branches && data.branches.length > 0
+          ? data.branches
+          : [{ id: 0, name: 'KFC', city: '', address: '', tables: data.tables }];
+        sections.innerHTML = branches.map((b) => `
+          <div style="margin-bottom: 18px;">
+            <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+              <h3 style="margin: 0;">${QRApp.escapeHtml(b.name)}</h3>
+              <span style="font-size: 0.85rem; color: var(--muted);">${QRApp.escapeHtml([b.address, b.city].filter(Boolean).join(', '))} · ${b.tables.length} tables</span>
+            </div>
+            <div class="qr-grid" style="grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));">
+              ${b.tables.length === 0
+                ? '<div class="card" style="box-shadow: none; background: var(--surface-alt);">Is branch ki koi active table nahi hai — Owner Panel se table add karein.</div>'
+                : b.tables.map((t) => `
+                  <div class="card" style="box-shadow: none; background: var(--surface-alt);">
+                    <div style="font-weight: 800; font-size: 1.1rem; margin-bottom: 4px;">${QRApp.escapeHtml(t.label)}</div>
+                    <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; word-break: break-all;">/m/${QRApp.escapeHtml(t.qrToken)}</div>
+                    <a href="/m/${encodeURIComponent(t.qrToken)}" class="btn btn-primary btn-sm" style="width: 100%;">Open Customer Menu</a>
+                  </div>
+                `).join('')}
+            </div>
           </div>
         `).join('');
 

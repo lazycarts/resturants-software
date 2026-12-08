@@ -155,14 +155,20 @@ function createApp(options = {}) {
     const tables = service.listTables({ activeOnly: true });
     const baseUrl = resolveBaseUrl(req);
     const port = req.socket.localPort || 3000;
+    const tablesWithUrl = tables.map((t) => ({
+      ...t,
+      menuUrl: `${baseUrl}/m/${t.qrToken}`
+    }));
+    const branches = service.listBranches({ activeOnly: true }).map((b) => ({
+      ...b,
+      tables: tablesWithUrl.filter((t) => t.branchId === b.id)
+    }));
     res.json({
       settings: publicSettings(),
       baseUrl,
       lanUrls: getLanAddresses(port),
-      tables: tables.map((t) => ({
-        ...t,
-        menuUrl: `${baseUrl}/m/${t.qrToken}`
-      }))
+      tables: tablesWithUrl,
+      branches
     });
   });
 
@@ -250,6 +256,7 @@ function createApp(options = {}) {
     return res.json({
       settings: publicSettings(),
       table,
+      branch: service.getBranchById(table.branchId),
       menuItems,
       orders,
       pendingCall
@@ -261,6 +268,7 @@ function createApp(options = {}) {
     if (!result.deduplicated) {
       hub.broadcast('order:created', {
         tableId: result.order.tableId,
+        branchId: result.order.branchId,
         order: result.order
       });
     }
@@ -272,6 +280,7 @@ function createApp(options = {}) {
     if (!result.alreadyPending) {
       hub.broadcast('waiter:called', {
         tableId: result.call.tableId,
+        branchId: result.call.branchId,
         call: result.call
       });
     }
@@ -284,6 +293,7 @@ function createApp(options = {}) {
       const order = service.getOrderById(result.review.orderId);
       hub.broadcast('review:submitted', {
         tableId: order.tableId,
+        branchId: order.branchId,
         order,
         review: result.review
       });
@@ -306,12 +316,15 @@ function createApp(options = {}) {
   });
 
   // --- Staff APIs ---
-  app.get('/api/staff/bootstrap', requireRole('staff'), (_req, res) => {
+  app.get('/api/staff/bootstrap', requireRole('staff'), (req, res) => {
+    const branchId = req.query.branch ? Number(req.query.branch) : null;
     res.json({
       settings: publicSettings(),
-      orders: service.listStaffOrders({ includeServed: false }),
-      recentServed: service.listCompletedOrdersWithReviews().slice(0, 15),
-      waiterCalls: service.listPendingWaiterCalls(),
+      branches: service.listBranches(),
+      branchId,
+      orders: service.listStaffOrders({ includeServed: false, branchId }),
+      recentServed: service.listCompletedOrdersWithReviews(100, branchId).slice(0, 15),
+      waiterCalls: service.listPendingWaiterCalls(branchId),
       serverTime: Date.now()
     });
   });
@@ -321,6 +334,7 @@ function createApp(options = {}) {
     const order = service.advanceOrderStatus(req.params.id, status);
     hub.broadcast('order:updated', {
       tableId: order.tableId,
+      branchId: order.branchId,
       order
     });
     res.json({ order });
@@ -330,6 +344,7 @@ function createApp(options = {}) {
     const order = service.acknowledgeBeep(req.params.id);
     hub.broadcast('order:updated', {
       tableId: order.tableId,
+      branchId: order.branchId,
       order
     });
     res.json({ order });
@@ -339,19 +354,21 @@ function createApp(options = {}) {
     const call = service.handleWaiterCall(req.params.id);
     hub.broadcast('waiter:handled', {
       tableId: call.tableId,
+      branchId: call.branchId,
       call
     });
     res.json({ call });
   });
 
-  app.get('/api/events/staff', requireRole('staff'), (_req, res) => {
+  app.get('/api/events/staff', requireRole('staff'), (req, res) => {
+    const branchId = req.query.branch ? Number(req.query.branch) : null;
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive'
     });
-    res.write(`event: connected\ndata: ${JSON.stringify({ role: 'staff' })}\n\n`);
-    hub.addClient(res, { role: 'staff' });
+    res.write(`event: connected\ndata: ${JSON.stringify({ role: 'staff', branchId })}\n\n`);
+    hub.addClient(res, { role: 'staff', branchId });
   });
 
   app.get('/api/events/owner', requireRole('owner'), (_req, res) => {
@@ -368,6 +385,10 @@ function createApp(options = {}) {
   app.get('/api/owner/bootstrap', requireRole('owner'), (req, res) => {
     const port = req.socket.localPort || 3000;
     const baseUrl = resolveBaseUrl(req);
+    const branchId = req.query.branch ? Number(req.query.branch) : null;
+    // Tables are never branch-filtered: the owner manages all branches'
+    // tables from one tab. Only completed orders and item sales follow
+    // the Reviews branch filter.
     const tables = service.listTables().map((t) => ({
       ...t,
       menuUrl: `${baseUrl}/m/${t.qrToken}`
@@ -376,10 +397,12 @@ function createApp(options = {}) {
       settings: service.getSettings(),
       baseUrl,
       lanUrls: getLanAddresses(port),
+      branches: service.listBranches(),
+      branchId,
       tables,
       menuItems: service.listMenuItems({ includeUnavailable: true }),
-      completedOrders: service.listCompletedOrdersWithReviews(),
-      itemSales: service.listItemSales()
+      completedOrders: service.listCompletedOrdersWithReviews(100, branchId),
+      itemSales: service.listItemSales(branchId)
     });
   });
 
@@ -395,6 +418,18 @@ function createApp(options = {}) {
     }
     hub.broadcast('settings:updated', { settings: publicSettings() });
     res.json({ settings });
+  });
+
+  app.post('/api/owner/branches', requireRole('owner'), (req, res) => {
+    const branch = service.createBranch(req.body || {});
+    hub.broadcast('branches:updated', { branches: service.listBranches() });
+    res.status(201).json({ branch });
+  });
+
+  app.patch('/api/owner/branches/:id', requireRole('owner'), (req, res) => {
+    const branch = service.updateBranch(req.params.id, req.body || {});
+    hub.broadcast('branches:updated', { branches: service.listBranches() });
+    res.json({ branch });
   });
 
   app.get('/api/owner/tables/:id/qr.svg', requireRole('owner'), async (req, res, next) => {
@@ -479,7 +514,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT || 3000);
   const { app } = createApp();
   app.listen(port, '0.0.0.0', () => {
-    console.log(`Restaurant QR Ordering server running at http://localhost:${port}`);
+    console.log(`KFC QR Ordering server running at http://localhost:${port}`);
     const lan = getLanAddresses(port);
     if (lan.length > 0) {
       console.log(`LAN URLs (for phones/tablets on Wi-Fi): ${lan.join(', ')}`);

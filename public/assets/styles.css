@@ -1,13 +1,13 @@
 :root {
-  --bg: #f7f5f0;
+  --bg: #fdf6f6;
   --surface: #ffffff;
-  --surface-alt: #f1ede4;
+  --surface-alt: #f9ecec;
   --text: #1c1917;
   --muted: #6b645c;
-  --border: #e5dfd3;
-  --primary: #c2410c;
-  --primary-hover: #9a3412;
-  --primary-soft: #ffedd5;
+  --border: #ecd9d9;
+  --primary: #e4002b;
+  --primary-hover: #b30022;
+  --primary-soft: #fde8eb;
   --success: #15803d;
   --success-soft: #dcfce7;
   --warning: #b45309;
@@ -208,7 +208,7 @@ button {
 }
 
 .input:focus {
-  outline: 2px solid rgba(194, 65, 12, 0.25);
+  outline: 2px solid rgba(228, 0, 43, 0.25);
   border-color: var(--primary);
 }
 
@@ -351,7 +351,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 10px 28px rgba(194, 65, 12, 0.35);
+  box-shadow: 0 10px 28px rgba(228, 0, 43, 0.35);
   border: none;
 }
 
@@ -481,6 +481,27 @@ button {
 
 .star-btn.active {
   color: #f59e0b;
+}
+
+/* KFC brand mark: red tile with white letters (text wordmark, no image) */
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+
+.brand-mark.lg {
+  font-size: 1.5rem;
+  padding: 6px 14px;
+  border-radius: 10px;
 }
 
 /* QR print cards */

@@ -105,12 +105,72 @@ class RestaurantService {
     return next;
   }
 
-  // --- Tables ---
-  listTables({ activeOnly = false } = {}) {
+  // --- Branches ---
+  listBranches({ activeOnly = false } = {}) {
     const sql = activeOnly
-      ? 'SELECT * FROM tables WHERE active = 1 ORDER BY number ASC'
-      : 'SELECT * FROM tables ORDER BY number ASC';
-    return this.db.prepare(sql).all().map(this._formatTable);
+      ? 'SELECT * FROM branches WHERE is_active = 1 ORDER BY id ASC'
+      : 'SELECT * FROM branches ORDER BY id ASC';
+    return this.db.prepare(sql).all().map(this._formatBranch);
+  }
+
+  getBranchById(id) {
+    const row = this.db.prepare('SELECT * FROM branches WHERE id = ?').get(Number(id));
+    return row ? this._formatBranch(row) : null;
+  }
+
+  createBranch({ name, city = '', address = '' }) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) throw new AppError(400, 'Branch name is required');
+    const now = Date.now();
+    const res = this.db
+      .prepare(
+        'INSERT INTO branches (name, city, address, is_active, created_at) VALUES (?, ?, ?, 1, ?)'
+      )
+      .run(cleanName, String(city || '').trim(), String(address || '').trim(), now);
+    return this.getBranchById(res.lastInsertRowid);
+  }
+
+  updateBranch(id, patch) {
+    const existing = this.db.prepare('SELECT * FROM branches WHERE id = ?').get(Number(id));
+    if (!existing) throw new AppError(404, 'Branch not found');
+    const name = patch.name !== undefined ? String(patch.name).trim() : existing.name;
+    const city = patch.city !== undefined ? String(patch.city).trim() : existing.city;
+    const address =
+      patch.address !== undefined ? String(patch.address).trim() : existing.address;
+    const isActive =
+      patch.isActive !== undefined ? (patch.isActive ? 1 : 0) : existing.is_active;
+    if (!name) throw new AppError(400, 'Branch name cannot be empty');
+    this.db
+      .prepare('UPDATE branches SET name = ?, city = ?, address = ?, is_active = ? WHERE id = ?')
+      .run(name, city, address, isActive, existing.id);
+    return this.getBranchById(existing.id);
+  }
+
+  _formatBranch(row) {
+    return {
+      id: row.id,
+      name: row.name,
+      city: row.city,
+      address: row.address,
+      isActive: Boolean(row.is_active),
+      createdAt: row.created_at
+    };
+  }
+
+  // --- Tables ---
+  listTables({ activeOnly = false, branchId = null } = {}) {
+    const conds = [];
+    const params = [];
+    if (activeOnly) conds.push('active = 1');
+    if (branchId) {
+      conds.push('branch_id = ?');
+      params.push(Number(branchId));
+    }
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+    const rows = this.db
+      .prepare(`SELECT * FROM tables ${where} ORDER BY branch_id ASC, number ASC`)
+      .all(...params);
+    return rows.map(this._formatTable);
   }
 
   getTableByToken(token) {
@@ -126,21 +186,29 @@ class RestaurantService {
     return row ? this._formatTable(row) : null;
   }
 
-  createTable({ number, label }) {
+  createTable({ number, label, branchId }) {
+    const branch = this.getBranchById(branchId);
+    if (!branch) {
+      throw new AppError(400, 'A valid branch is required for the table');
+    }
     const tableNum = Number(number);
     if (!Number.isInteger(tableNum) || tableNum < 1 || tableNum > 999) {
       throw new AppError(400, 'Table number must be a positive integer');
     }
-    const existing = this.db.prepare('SELECT id FROM tables WHERE number = ?').get(tableNum);
+    const existing = this.db
+      .prepare('SELECT id FROM tables WHERE branch_id = ? AND number = ?')
+      .get(branch.id, tableNum);
     if (existing) {
-      throw new AppError(409, `Table ${tableNum} already exists`);
+      throw new AppError(409, `Table ${tableNum} already exists at ${branch.name}`);
     }
     const cleanLabel = (label && String(label).trim()) || `Table ${tableNum}`;
     const qrToken = `t${tableNum}-${generateToken(6)}`;
     const now = Date.now();
     const res = this.db
-      .prepare('INSERT INTO tables (number, label, qr_token, active, created_at) VALUES (?, ?, ?, 1, ?)')
-      .run(tableNum, cleanLabel, qrToken, now);
+      .prepare(
+        'INSERT INTO tables (branch_id, number, label, qr_token, active, created_at) VALUES (?, ?, ?, ?, 1, ?)'
+      )
+      .run(branch.id, tableNum, cleanLabel, qrToken, now);
     return this.getTableById(res.lastInsertRowid);
   }
 
@@ -318,11 +386,12 @@ class RestaurantService {
       const tempOrderNumber = `TMP-${generateToken(8)}`;
       const insertOrder = this.db.prepare(
         `INSERT INTO orders
-          (order_number, table_id, table_number, client_session_id, idempotency_key, status, total_amount, notes, created_at)
-         VALUES (?, ?, ?, ?, ?, 'New', ?, ?, ?)`
+          (order_number, branch_id, table_id, table_number, client_session_id, idempotency_key, status, total_amount, notes, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'New', ?, ?, ?)`
       );
       const result = insertOrder.run(
         tempOrderNumber,
+        table.branchId,
         table.id,
         table.number,
         sessionId,
@@ -365,11 +434,18 @@ class RestaurantService {
     return this._hydrateOrders(rows);
   }
 
-  listStaffOrders({ includeServed = false } = {}) {
-    const sql = includeServed
-      ? 'SELECT * FROM orders ORDER BY created_at ASC'
-      : "SELECT * FROM orders WHERE status != 'Served' ORDER BY created_at ASC";
-    const rows = this.db.prepare(sql).all();
+  listStaffOrders({ includeServed = false, branchId = null } = {}) {
+    const conds = [];
+    const params = [];
+    if (!includeServed) conds.push("status != 'Served'");
+    if (branchId) {
+      conds.push('branch_id = ?');
+      params.push(Number(branchId));
+    }
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+    const rows = this.db
+      .prepare(`SELECT * FROM orders ${where} ORDER BY created_at ASC`)
+      .all(...params);
     return this._hydrateOrders(rows);
   }
 
@@ -437,10 +513,10 @@ class RestaurantService {
     try {
       const res = this.db
         .prepare(
-          `INSERT INTO waiter_calls (table_id, table_number, client_session_id, status, created_at)
-           VALUES (?, ?, ?, 'pending', ?)`
+          `INSERT INTO waiter_calls (branch_id, table_id, table_number, client_session_id, status, created_at)
+           VALUES (?, ?, ?, ?, 'pending', ?)`
         )
-        .run(table.id, table.number, String(clientSessionId || ''), now);
+        .run(table.branchId, table.id, table.number, String(clientSessionId || ''), now);
       const row = this.db.prepare('SELECT * FROM waiter_calls WHERE id = ?').get(res.lastInsertRowid);
       return { call: this._formatWaiterCall(row), alreadyPending: false };
     } catch (err) {
@@ -460,10 +536,16 @@ class RestaurantService {
     return row ? this._formatWaiterCall(row) : null;
   }
 
-  listPendingWaiterCalls() {
+  listPendingWaiterCalls(branchId = null) {
+    const conds = ["status = 'pending'"];
+    const params = [];
+    if (branchId) {
+      conds.push('branch_id = ?');
+      params.push(Number(branchId));
+    }
     return this.db
-      .prepare("SELECT * FROM waiter_calls WHERE status = 'pending' ORDER BY created_at ASC")
-      .all()
+      .prepare(`SELECT * FROM waiter_calls WHERE ${conds.join(' AND ')} ORDER BY created_at ASC`)
+      .all(...params)
       .map(this._formatWaiterCall);
   }
 
@@ -522,18 +604,32 @@ class RestaurantService {
   }
 
   // Capped: bootstraps must not download the entire order history.
-  listCompletedOrdersWithReviews(limit = 100) {
+  listCompletedOrdersWithReviews(limit = 100, branchId = null) {
     const capped = Math.max(1, Math.min(500, Number(limit) || 100));
+    const conds = ["status = 'Served'"];
+    const params = [];
+    if (branchId) {
+      conds.push('branch_id = ?');
+      params.push(Number(branchId));
+    }
     const rows = this.db
-      .prepare("SELECT * FROM orders WHERE status = 'Served' ORDER BY served_at DESC LIMIT ?")
-      .all(capped);
+      .prepare(
+        `SELECT * FROM orders WHERE ${conds.join(' AND ')} ORDER BY served_at DESC LIMIT ?`
+      )
+      .all(...params, capped);
     return this._hydrateOrders(rows);
   }
 
   // Per-item sales: only Served orders count as sold. Grouped by menu item
   // id, showing the item's CURRENT name (falling back to the order-time
   // snapshot name when the item was deleted), so renames don't split rows.
-  listItemSales() {
+  listItemSales(branchId = null) {
+    const conds = ["o.status = 'Served'"];
+    const params = [];
+    if (branchId) {
+      conds.push('o.branch_id = ?');
+      params.push(Number(branchId));
+    }
     const rows = this.db
       .prepare(
         `SELECT oi.menu_item_id AS menuItemId,
@@ -543,11 +639,11 @@ class RestaurantService {
            FROM order_items oi
            JOIN orders o ON o.id = oi.order_id
            LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
-          WHERE o.status = 'Served'
+          WHERE ${conds.join(' AND ')}
           GROUP BY oi.menu_item_id
           ORDER BY quantitySold DESC, revenue DESC`
       )
-      .all();
+      .all(...params);
     return rows.map((r) => ({
       menuItemId: r.menuItemId,
       name: r.name,
@@ -574,6 +670,7 @@ class RestaurantService {
       return {
         id: row.id,
         orderNumber: row.order_number,
+        branchId: row.branch_id,
         tableId: row.table_id,
         tableNumber: row.table_number,
         clientSessionId: row.client_session_id,
@@ -594,6 +691,7 @@ class RestaurantService {
   _formatTable(row) {
     return {
       id: row.id,
+      branchId: row.branch_id,
       number: row.number,
       label: row.label,
       qrToken: row.qr_token,
@@ -618,6 +716,7 @@ class RestaurantService {
   _formatWaiterCall(row) {
     return {
       id: row.id,
+      branchId: row.branch_id,
       tableId: row.table_id,
       tableNumber: row.table_number,
       status: row.status,

@@ -29,6 +29,7 @@
     sessionId: '',
     settings: { restaurantName: 'Restaurant', currency: 'Rs.', slaMinutes: 30 },
     table: null,
+    branch: null,
     menuItems: [],
     orders: [],
     pendingCall: null,
@@ -61,12 +62,17 @@
   }
 
   function renderHeader() {
+    const branchLabel = state.branch ? state.branch.name : '';
     document.title = state.table
-      ? `${state.table.label} — ${state.settings.restaurantName}`
+      ? `${branchLabel ? `${branchLabel} · ` : ''}${state.table.label} — ${state.settings.restaurantName}`
       : state.settings.restaurantName;
     document.getElementById('restaurant-name').textContent = state.settings.restaurantName;
-    document.getElementById('table-badge').textContent = state.table ? state.table.label : 'Invalid Table';
-    document.getElementById('cart-table-label').textContent = state.table ? state.table.label : 'Table';
+    document.getElementById('table-badge').textContent = state.table
+      ? `${branchLabel ? `${branchLabel} · ` : ''}${state.table.label}`
+      : 'Invalid Table';
+    document.getElementById('cart-table-label').textContent = state.table
+      ? `${branchLabel ? `${branchLabel} · ` : ''}${state.table.label}`
+      : 'Table';
 
     const bellBtn = document.getElementById('waiter-bell-btn');
     const bellLabel = document.getElementById('waiter-bell-label');
@@ -449,6 +455,7 @@
     );
     state.settings = data.settings;
     state.table = data.table;
+    state.branch = data.branch || null;
     state.menuItems = data.menuItems;
     state.orders = data.orders;
     state.pendingCall = data.pendingCall;

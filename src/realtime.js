@@ -36,6 +36,9 @@ class RealtimeHub extends EventEmitter {
       if (client.meta.tableId && payload.tableId && client.meta.tableId !== payload.tableId) {
         continue;
       }
+      if (client.meta.branchId && payload.branchId && client.meta.branchId !== payload.branchId) {
+        continue;
+      }
       try {
         client.res.write(data);
       } catch {

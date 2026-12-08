@@ -43,7 +43,7 @@ async function login(baseUrl, role, pin) {
     .join('; ');
 }
 
-test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
+test('KFC two-branch QR ordering flow and rules', async () => {
   const { server, db, baseUrl } = await startTestServer();
 
   try {
@@ -53,30 +53,53 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     const unauthOwner = await req(baseUrl, '/api/owner/bootstrap');
     assert.equal(unauthOwner.status, 401);
 
-    // 2. Owner login — fresh start has NO demo data
+    // 2. Owner login — fresh start is seeded with the real KFC setup:
+    // 2 Faisalabad branches, the full KFC menu, 6 tables per branch
     const ownerCookie = await login(baseUrl, 'owner', '4321');
     const ownerBoot = await req(baseUrl, '/api/owner/bootstrap', { cookie: ownerCookie });
     assert.equal(ownerBoot.status, 200);
-    assert.equal(ownerBoot.data.tables.length, 0);
-    assert.equal(ownerBoot.data.menuItems.length, 0);
+    assert.equal(ownerBoot.data.settings.restaurantName, 'KFC');
+    assert.equal(ownerBoot.data.branches.length, 2);
+    assert.equal(ownerBoot.data.branches[0].name, 'KFC Kohinoor');
+    assert.equal(ownerBoot.data.branches[1].name, 'KFC D Ground');
+    assert.equal(ownerBoot.data.menuItems.length, 45);
+    assert.equal(ownerBoot.data.tables.length, 12);
+    const branch1 = ownerBoot.data.branches[0];
+    const branch2 = ownerBoot.data.branches[1];
 
-    // Owner creates real tables + menu items (Phase 1 QR/Menu verification)
+    // A table needs a branch; the same number can exist in both branches
+    const noBranchTable = await req(baseUrl, '/api/owner/tables', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { number: 9 }
+    });
+    assert.equal(noBranchTable.status, 400);
+
+    // Owner creates extra tables (Phase 1 QR/Menu verification)
     const table1Res = await req(baseUrl, '/api/owner/tables', {
       method: 'POST',
       cookie: ownerCookie,
-      body: { number: 1 }
+      body: { branchId: branch1.id, number: 7 }
     });
     assert.equal(table1Res.status, 201);
     const table2Res = await req(baseUrl, '/api/owner/tables', {
       method: 'POST',
       cookie: ownerCookie,
-      body: { number: 2 }
+      body: { branchId: branch2.id, number: 7 }
     });
     assert.equal(table2Res.status, 201);
+    const dupSameBranch = await req(baseUrl, '/api/owner/tables', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { branchId: branch1.id, number: 7 }
+    });
+    assert.equal(dupSameBranch.status, 409);
     const table1 = table1Res.data.table;
     const table2 = table2Res.data.table;
-    assert.equal(table1.number, 1);
-    assert.equal(table2.number, 2);
+    assert.equal(table1.number, 7);
+    assert.equal(table1.branchId, branch1.id);
+    assert.equal(table2.number, 7);
+    assert.equal(table2.branchId, branch2.id);
 
     const item1Res = await req(baseUrl, '/api/owner/menu', {
       method: 'POST',
@@ -99,8 +122,10 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     // Scanning two different QR tokens resolves to two distinct table numbers
     const cust1Boot = await req(baseUrl, `/api/customer/bootstrap?token=${table1.qrToken}&sessionId=phone-1`);
     const cust2Boot = await req(baseUrl, `/api/customer/bootstrap?token=${table2.qrToken}&sessionId=phone-2`);
-    assert.equal(cust1Boot.data.table.number, 1);
-    assert.equal(cust2Boot.data.table.number, 2);
+    assert.equal(cust1Boot.data.table.number, 7);
+    assert.equal(cust1Boot.data.branch.name, 'KFC Kohinoor');
+    assert.equal(cust2Boot.data.table.number, 7);
+    assert.equal(cust2Boot.data.branch.name, 'KFC D Ground');
 
     // Owner marks an item sold out -> customer cannot order it
     const firstItem = cust1Boot.data.menuItems[0];
@@ -241,6 +266,15 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     assert.equal(bell3.data.alreadyPending, false);
     assert.notEqual(bell3.data.call.id, bell1.data.call.id);
 
+    // Branch scoping: orders are on Kohinoor (branch 1), the waiter call
+    // is on D Ground (branch 2) — each branch sees only its own
+    const staffB1 = await req(baseUrl, '/api/staff/bootstrap?branch=1', { cookie: staffCookie });
+    assert.ok(staffB1.data.orders.some((o) => o.id === order2.id));
+    assert.equal(staffB1.data.waiterCalls.length, 0);
+    const staffB2 = await req(baseUrl, '/api/staff/bootstrap?branch=2', { cookie: staffCookie });
+    assert.ok(!staffB2.data.orders.some((o) => o.id === order2.id));
+    assert.equal(staffB2.data.waiterCalls.length, 1);
+
     // Simulate order1 being 31 minutes old -> acknowledge beep keeps it unserved
     const thirtyOneMinsAgo = Date.now() - 31 * 60 * 1000;
     db.prepare('UPDATE orders SET created_at = ? WHERE id = ?').run(thirtyOneMinsAgo, order1.id);
@@ -280,7 +314,7 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
         orderId: order1.id,
         clientSessionId: 'phone-1',
         rating: 4,
-        comment: 'Biryani was great, slight delay'
+        comment: 'Crispy Box was great, slight delay'
       }
     });
     assert.equal(reviewRes.status, 201);
@@ -290,14 +324,22 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     const ownerAfter = await req(baseUrl, '/api/owner/bootstrap', { cookie: ownerCookie });
     assert.equal(ownerAfter.data.completedOrders.length, 1);
     assert.equal(ownerAfter.data.completedOrders[0].review.rating, 4);
-    assert.equal(ownerAfter.data.completedOrders[0].review.comment, 'Biryani was great, slight delay');
+    assert.equal(ownerAfter.data.completedOrders[0].review.comment, 'Crispy Box was great, slight delay');
 
-    // Item sales report: only Served orders count (order1: 2x Biryani @650;
-    // order2 is still New, so it is NOT counted)
+    // Item sales report: only Served orders count (order1: 2x Crispy Box @750;
+    // order2 is still New, so it is NOT counted). firstItem is the seeded
+    // KFC menu's first item (Boxes & Deals, Crispy Box).
     assert.equal(ownerAfter.data.itemSales.length, 1);
-    assert.equal(ownerAfter.data.itemSales[0].name, 'Chicken Biryani');
+    assert.equal(ownerAfter.data.itemSales[0].name, 'Crispy Box');
     assert.equal(ownerAfter.data.itemSales[0].quantitySold, 2);
-    assert.equal(ownerAfter.data.itemSales[0].revenue, 1300);
+    assert.equal(ownerAfter.data.itemSales[0].revenue, 1500);
+
+    // Per-branch sales: the served order belongs to Kohinoor (branch 1)
+    const salesB1 = await req(baseUrl, '/api/owner/bootstrap?branch=1', { cookie: ownerCookie });
+    assert.equal(salesB1.data.itemSales.length, 1);
+    assert.equal(salesB1.data.itemSales[0].revenue, 1500);
+    const salesB2 = await req(baseUrl, '/api/owner/bootstrap?branch=2', { cookie: ownerCookie });
+    assert.equal(salesB2.data.itemSales.length, 0);
 
     // Healthcheck & trust-proxy HTTPS QR URL check
     const healthRes = await req(baseUrl, '/health');
@@ -309,6 +351,9 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     });
     const proxyJson = await proxyRes.json();
     assert.ok(proxyJson.baseUrl.startsWith('https://'));
+    assert.equal(proxyJson.branches.length, 2);
+    assert.equal(proxyJson.branches[0].name, 'KFC Kohinoor');
+    assert.equal(proxyJson.branches[1].tables.length, 7);
 
     // BUG-1: a review without a session must be rejected, not saved
     const noSessionReview = await req(baseUrl, '/api/customer/reviews', {
@@ -356,6 +401,33 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
       body: { baseUrl: 'javascript:alert(1)' }
     });
     assert.equal(jsBase.status, 400);
+
+    // Branch CRUD: owner can add and rename a branch
+    const newBranch = await req(baseUrl, '/api/owner/branches', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { name: 'KFC Canal Road', city: 'Faisalabad', address: 'Canal Road' }
+    });
+    assert.equal(newBranch.status, 201);
+    assert.equal(newBranch.data.branch.name, 'KFC Canal Road');
+    const renameBranch = await req(baseUrl, `/api/owner/branches/${newBranch.data.branch.id}`, {
+      method: 'PATCH',
+      cookie: ownerCookie,
+      body: { name: 'KFC Eden Valley' }
+    });
+    assert.equal(renameBranch.status, 200);
+    assert.equal(renameBranch.data.branch.name, 'KFC Eden Valley');
+    const badBranch = await req(baseUrl, '/api/owner/branches', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { name: '   ' }
+    });
+    assert.equal(badBranch.status, 400);
+
+    // REGRESSION (strict test, KFC rebuild): the Reviews branch filter
+    // must NOT filter the Tables tab — owner always sees all tables
+    const tablesFiltered = await req(baseUrl, '/api/owner/bootstrap?branch=1', { cookie: ownerCookie });
+    assert.equal(tablesFiltered.data.tables.length, 14);
 
     // BUG-4: logout revokes the token; a PIN change revokes old tokens
     const staffCookie2 = await login(baseUrl, 'staff', '1234');
@@ -409,5 +481,104 @@ test('Phase 1-4 full restaurant QR ordering flow and rules', async () => {
     server.closeAllConnections?.();
     server.close();
     db.close();
+  }
+});
+
+// Migration: a database created before branches existed (old schema with
+// global UNIQUE(number) on tables, name 'Zaiqa House') must boot without
+// crashing, rebrand to KFC, and give both branches their starter tables.
+test('Migration: pre-branch database boots, rebrands and tops up tables', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { DatabaseSync } = require('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kfc-mig-'));
+  const dbPath = path.join(dir, 'restaurant.db');
+  const old = new DatabaseSync(dbPath);
+  old.exec(`
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE tables (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      number INTEGER UNIQUE NOT NULL,
+      label TEXT NOT NULL,
+      qr_token TEXT UNIQUE NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE menu_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL,
+      is_available INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, order_number TEXT UNIQUE NOT NULL,
+      table_id INTEGER NOT NULL REFERENCES tables(id), table_number INTEGER NOT NULL,
+      client_session_id TEXT NOT NULL, idempotency_key TEXT UNIQUE NOT NULL,
+      status TEXT NOT NULL DEFAULT 'New', total_amount INTEGER NOT NULL,
+      notes TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+      preparing_at INTEGER, ready_at INTEGER, served_at INTEGER, beep_acknowledged_at INTEGER
+    );
+    CREATE TABLE order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      menu_item_id INTEGER NOT NULL, name TEXT NOT NULL, price INTEGER NOT NULL, quantity INTEGER NOT NULL
+    );
+    CREATE TABLE waiter_calls (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, table_id INTEGER NOT NULL REFERENCES tables(id),
+      table_number INTEGER NOT NULL, client_session_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, handled_at INTEGER
+    );
+    CREATE TABLE reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER UNIQUE NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      table_number INTEGER NOT NULL, rating INTEGER NOT NULL, comment TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+    INSERT INTO settings VALUES ('restaurant_name', 'Zaiqa House'), ('currency', 'Rs.'), ('sla_minutes', '30'), ('staff_pin', '1234'), ('owner_pin', '4321'), ('base_url', '');
+    INSERT INTO tables (number, label, qr_token, created_at) VALUES (1, 'Table 1', 't1-old111', 1700000000000), (2, 'Table 2', 't2-old222', 1700000000000);
+    INSERT INTO menu_items (category, name, price, created_at) VALUES ('Mains', 'Chicken Biryani', 650, 1700000000000);
+    INSERT INTO orders (order_number, table_id, table_number, client_session_id, idempotency_key, status, total_amount, created_at)
+      VALUES ('#101', 1, 1, 'phone-old', 'idem-old', 'Served', 650, 1700000000000);
+  `);
+  old.close();
+
+  // Boot the app against the OLD database file (not a fresh :memory: DB)
+  const { app, db } = createApp({ dbPath, authSecret: 'test-secret' });
+  const server = await new Promise((resolve) => {
+    const sv = app.listen(0, '127.0.0.1', () => resolve(sv));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    // Boot did not crash; name rebranded; old tables kept on Kohinoor,
+    // both branches topped up to 6 tables; old menu preserved
+    const pilot = await req(baseUrl, '/api/pilot/overview');
+    assert.equal(pilot.status, 200);
+    assert.equal(pilot.data.settings.restaurantName, 'KFC');
+    assert.equal(pilot.data.branches.length, 2);
+    assert.deepEqual(pilot.data.branches[0].tables.map((t) => t.number).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(pilot.data.branches[1].tables.map((t) => t.number).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6]);
+    assert.equal(pilot.data.branches[0].tables[0].qrToken, 't1-old111');
+    assert.equal(pilot.data.tables.length, 12);
+
+    // Same table number in the other branch now works (was 500 before)
+    const ownerCookie = await login(baseUrl, 'owner', '4321');
+    const dup = await req(baseUrl, '/api/owner/tables', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { branchId: 2, number: 1 }
+    });
+    // number 1 already exists on branch 2 after top-up -> 409 (clean), not 500
+    assert.equal(dup.status, 409);
+    const ok = await req(baseUrl, '/api/owner/tables', {
+      method: 'POST',
+      cookie: ownerCookie,
+      body: { branchId: 2, number: 7 }
+    });
+    assert.equal(ok.status, 201);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

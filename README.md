@@ -1,12 +1,14 @@
-# Restaurant QR Ordering Software
+# KFC QR Ordering — Faisalabad (Kohinoor & D Ground)
 
-Table-wise QR ordering web app with live Kitchen & Waiter Dashboard, 30-minute SLA late alerts, waiter bell notifications, and Owner Panel.
+Table-wise QR ordering web app for KFC's two Faisalabad branches, with a live Kitchen & Waiter Dashboard, 30-minute SLA late alerts, waiter bell notifications, and Owner Panel.
 
 ## Features
 
-- **Customer Mobile Menu (`/m/:token`)**: No app or account needed. Displays table number, menu categories, sold-out states, cart with kitchen notes, double-tap order & waiter-bell protection, live order tracking, and 1–5 star reviews on completion.
-- **Staff Dashboard (`/staff`)**: Live SSE updates grouped by table with independent per-order timers (`New → Preparing → Ready → Served`), waiter call notifications (`Handled`), red card & Web Audio beep after 30 minutes, and beep acknowledgement. Default Staff PIN: `1234`.
-- **Owner Panel (`/owner`)**: Manage menu items & prices, toggle sold-out items, manage tables & print QR codes, configure settings, view completed order durations & reviews, and see per-item sales (Served orders only). Default Owner PIN: `4321`.
+- **Customer Mobile Menu (`/m/:token`)**: No app or account needed. Displays branch name + table number, the real KFC menu (45 items, official Nov 2026 prices in Rs.), sold-out states, cart with kitchen notes, double-tap order & waiter-bell protection, live order tracking, and 1–5 star reviews on completion.
+- **Staff Dashboard (`/staff`)**: Branch picker (Kohinoor / D Ground / All Branches). Live SSE updates grouped by table with independent per-order timers (`New → Preparing → Ready → Served`), waiter call notifications (`Handled`), red card & Web Audio beep after 30 minutes, and beep acknowledgement. Default Staff PIN: `1234`.
+- **Owner Panel (`/owner`)**: Manage the KFC menu & prices, toggle sold-out items, manage branches (rename/add) and tables per branch & print QR codes, configure settings, view completed order durations & reviews, and see per-item sales (Served orders only) overall or per branch. Default Owner PIN: `4321`.
+
+On a fresh database the app seeds the real setup automatically: the two Faisalabad branches (KFC Kohinoor — Kohinoor One, Jaranwala Road; KFC D Ground — D Ground, Peoples Colony), the full 45-item KFC menu, and 6 tables per branch. Everything is editable in the Owner Panel.
 
 ## Quick Start (Local)
 
@@ -17,7 +19,7 @@ npm install
 npm start
 ```
 
-Open `http://localhost:3000`. Fresh start — no demo data: log in to the Owner Panel (PIN `4321`) and add your real tables and menu items first.
+Open `http://localhost:3000`. Fresh start comes pre-loaded with the two KFC Faisalabad branches, the full KFC menu and 6 tables per branch — scan any table QR from the Pilot Hub to try it, or log in to the Owner Panel (PIN `4321`) to edit branches, menu or tables.
 
 ## Hosting Directly from GitHub
 

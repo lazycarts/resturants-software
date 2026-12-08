@@ -3,6 +3,8 @@
 
   const state = {
     settings: { restaurantName: 'Restaurant', currency: 'Rs.', slaMinutes: 30 },
+    branches: [],
+    branchId: null, // null = all branches
     orders: [],
     recentServed: [],
     waiterCalls: [],
@@ -75,17 +77,26 @@
     }
   }
 
+  function branchNameFor(branchId) {
+    const b = state.branches.find((x) => x.id === branchId);
+    return b ? b.name : '';
+  }
+
+  // Group by branch AND table: both branches have a "Table 3", and the
+  // All Branches view must never merge them into one group.
   function groupOrdersByTable(orders) {
     const groups = new Map();
     for (const order of orders) {
-      if (!groups.has(order.tableNumber)) {
-        groups.set(order.tableNumber, {
+      const key = `${order.branchId}:${order.tableNumber}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          branchId: order.branchId,
           tableNumber: order.tableNumber,
           tableId: order.tableId,
           orders: []
         });
       }
-      groups.get(order.tableNumber).orders.push(order);
+      groups.get(key).orders.push(order);
     }
     return Array.from(groups.values()).sort((a, b) => {
       const aEarliest = Math.min(...a.orders.map((o) => o.createdAt));
@@ -162,7 +173,7 @@
             (call) => `
           <div class="waiter-call-card">
             <div>
-              <div style="font-weight: 800; font-size: 1rem;">Table ${call.tableNumber} ko waiter chahiye</div>
+              <div style="font-weight: 800; font-size: 1rem;">Table ${call.tableNumber}${call.branchId ? ` · ${escapeHtml(branchNameFor(call.branchId))}` : ''} ko waiter chahiye</div>
               <div style="font-size: 0.82rem; color: #92400e;">Waiting: <span data-call-timer="${call.id}">${formatDuration(now - call.createdAt)}</span></div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" data-handle-call="${call.id}">Handled</button>
@@ -172,9 +183,23 @@
       </div>`;
   }
 
+  function branchName() {
+    if (!state.branchId) return 'All Branches';
+    const b = state.branches.find((x) => x.id === state.branchId);
+    return b ? b.name : 'All Branches';
+  }
+
+  function renderBranchSelect() {
+    const sel = document.getElementById('staff-branch-select');
+    sel.innerHTML =
+      '<option value="">All Branches</option>' +
+      state.branches.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');
+    sel.value = state.branchId ? String(state.branchId) : '';
+  }
+
   function render() {
     const now = Date.now();
-    document.getElementById('staff-restaurant-name').textContent = `${state.settings.restaurantName} — Staff`;
+    document.getElementById('staff-restaurant-name').textContent = `${state.settings.restaurantName} — Staff · ${branchName()}`;
     document.getElementById('sla-label').textContent = state.settings.slaMinutes;
 
     const overdueOrders = state.orders.filter((o) => isOrderOverdue(o, now));
@@ -197,7 +222,9 @@
     document.getElementById('staff-summary-counts').textContent =
       `New: ${newCount} · Preparing: ${prepCount} · Ready: ${readyCount} · Waiter Calls: ${state.waiterCalls.length}`;
 
-    const pendingCallByTable = new Map(state.waiterCalls.map((c) => [c.tableNumber, c]));
+    const pendingCallByTable = new Map(
+      state.waiterCalls.map((c) => [`${c.branchId}:${c.tableNumber}`, c])
+    );
     let visibleOrders = state.orders;
     if (state.activeTab === 'kitchen') {
       visibleOrders = state.orders.filter((o) => o.status === 'New' || o.status === 'Preparing' || o.status === 'Ready');
@@ -211,12 +238,13 @@
         ? `<div class="card"><div style="color: var(--muted);">Abhi koi active order nahi hai.</div></div>`
         : groups
             .map((g) => {
-              const tableCall = pendingCallByTable.get(g.tableNumber);
+              const tableCall = pendingCallByTable.get(`${g.branchId}:${g.tableNumber}`);
               return `
               <div class="table-group">
                 <div class="table-group-header">
                   <div style="display: flex; align-items: center; gap: 10px;">
                     <strong style="font-size: 1.15rem;">Table ${g.tableNumber}</strong>
+                    ${g.branchId ? `<span class="badge" style="background: var(--primary-soft); color: var(--primary);">${escapeHtml(branchNameFor(g.branchId))}</span>` : ''}
                     <span style="font-size: 0.85rem; color: var(--muted);">${g.orders.length} active order${g.orders.length > 1 ? 's' : ''}</span>
                   </div>
                   ${tableCall ? `<span class="badge badge-danger">🔔 Waiter Chahiye</span>` : ''}
@@ -250,7 +278,7 @@
               return `
               <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem;">
                 <div>
-                  <strong>${escapeHtml(o.orderNumber)}</strong> · Table ${o.tableNumber} · ${o.items.map((i) => `${i.quantity}× ${escapeHtml(i.name)}`).join(', ')}
+                  <strong>${escapeHtml(o.orderNumber)}</strong> · Table ${o.tableNumber}${o.branchId ? ` · ${escapeHtml(branchNameFor(o.branchId))}` : ''} · ${o.items.map((i) => `${i.quantity}× ${escapeHtml(i.name)}`).join(', ')}
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
                   ${wasLate ? '<span class="badge badge-danger">Late</span>' : ''}
@@ -279,7 +307,8 @@
 
   function connectSSE() {
     if (state.eventSource) state.eventSource.close();
-    const es = new EventSource('/api/events/staff');
+    const q = state.branchId ? `?branch=${state.branchId}` : '';
+    const es = new EventSource(`/api/events/staff${q}`);
     state.eventSource = es;
     const statusEl = document.getElementById('staff-live-status');
 
@@ -295,7 +324,7 @@
     es.addEventListener('order:created', (e) => {
       const { order } = JSON.parse(e.data);
       upsertActiveOrder(order);
-      showToast(`New order ${order.orderNumber} — Table ${order.tableNumber}`);
+      showToast(`New order ${order.orderNumber} — ${branchNameFor(order.branchId)} Table ${order.tableNumber}`);
     });
 
     es.addEventListener('order:updated', (e) => {
@@ -315,7 +344,7 @@
       }
       render();
       if (state.soundEnabled) playBeep();
-      showToast(`🔔 Table ${call.tableNumber} ko waiter chahiye!`);
+      showToast(`🔔 ${branchNameFor(call.branchId)} Table ${call.tableNumber} ko waiter chahiye!`);
     });
 
     es.addEventListener('waiter:handled', (e) => {
@@ -332,8 +361,10 @@
   }
 
   async function loadBootstrap() {
-    const data = await api('/api/staff/bootstrap');
+    const q = state.branchId ? `?branch=${state.branchId}` : '';
+    const data = await api(`/api/staff/bootstrap${q}`);
     state.settings = data.settings;
+    state.branches = data.branches || [];
     state.orders = data.orders;
     state.recentServed = data.recentServed || [];
     state.waiterCalls = data.waiterCalls;
@@ -342,6 +373,7 @@
     document.getElementById('staff-workspace').style.display = 'block';
     document.getElementById('staff-controls').style.display = 'flex';
     updateSoundButton();
+    renderBranchSelect();
     render();
     connectSSE();
   }
@@ -368,6 +400,19 @@
       document.getElementById('staff-workspace').style.display = 'none';
       document.getElementById('staff-controls').style.display = 'none';
       document.getElementById('staff-login-card').style.display = 'block';
+    });
+
+    document.getElementById('staff-branch-select').addEventListener('change', async (e) => {
+      state.branchId = e.target.value ? Number(e.target.value) : null;
+      try {
+        localStorage.setItem('kfc_staff_branch', state.branchId ? String(state.branchId) : '');
+      } catch {}
+      if (state.eventSource) state.eventSource.close();
+      try {
+        await loadBootstrap();
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     document.getElementById('sound-toggle-btn').addEventListener('click', enableSound);
@@ -473,6 +518,10 @@
 
   async function init() {
     bindEvents();
+    try {
+      const saved = localStorage.getItem('kfc_staff_branch');
+      state.branchId = saved ? Number(saved) : null;
+    } catch {}
     try {
       const auth = await api('/api/auth/status');
       if (auth.isStaff) {

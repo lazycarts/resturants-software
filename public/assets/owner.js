@@ -9,6 +9,8 @@
     menuItems: [],
     completedOrders: [],
     itemSales: [],
+    branches: [],
+    branchFilter: 0, // 0 = all branches
     activeTab: 'menu'
   };
 
@@ -41,15 +43,8 @@
       .join('');
   }
 
-  function renderTablesTab() {
-    const hint = document.getElementById('qr-base-url-hint');
-    const lanText = state.lanUrls.length > 0 ? ` · Wi-Fi LAN: ${state.lanUrls.join(', ')}` : '';
-    hint.textContent = `QR Base URL: ${state.baseUrl}${lanText}`;
-
-    const grid = document.getElementById('owner-qr-grid');
-    grid.innerHTML = state.tables
-      .map(
-        (t) => `
+  function tableCard(t) {
+    return `
       <div class="qr-card" style="${t.active ? '' : 'opacity: 0.55;'}">
         <div style="font-size: 0.8rem; font-weight: 700; color: var(--primary); text-transform: uppercase;">${escapeHtml(state.settings.restaurantName)}</div>
         <div style="font-size: 1.35rem; font-weight: 900; margin: 4px 0 8px;">${escapeHtml(t.label)}</div>
@@ -67,12 +62,45 @@
             <button type="button" class="btn btn-secondary btn-sm" data-delete-table="${t.id}">Delete</button>
           </div>
         </div>
-      </div>`
-      )
+      </div>`;
+  }
+
+  function renderTablesTab() {
+    const hint = document.getElementById('qr-base-url-hint');
+    const lanText = state.lanUrls.length > 0 ? ` · Wi-Fi LAN: ${state.lanUrls.join(', ')}` : '';
+    hint.textContent = `QR Base URL: ${state.baseUrl}${lanText}`;
+
+    // Branch select for the add-table form
+    const branchSel = document.getElementById('new-table-branch');
+    branchSel.innerHTML = state.branches
+      .map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`)
+      .join('');
+
+    const grid = document.getElementById('owner-qr-grid');
+    const branches = state.branches.length > 0
+      ? state.branches
+      : [{ id: 0, name: 'Branch', address: '' }];
+    grid.innerHTML = branches
+      .map((b) => {
+        const tables = state.tables.filter((t) => (b.id === 0 ? true : t.branchId === b.id));
+        if (tables.length === 0) return '';
+        return `
+        <div style="grid-column: 1 / -1; margin: 8px 0 2px;">
+          <h3 style="margin: 0;">${escapeHtml(b.name)}</h3>
+          ${b.address ? `<div style="font-size: 0.85rem; color: var(--muted);">${escapeHtml(b.address)}</div>` : ''}
+        </div>
+        ${tables.map(tableCard).join('')}`;
+      })
       .join('');
   }
 
   function renderReviewsTab() {
+    const filter = document.getElementById('review-branch-filter');
+    filter.innerHTML =
+      '<option value="0">All Branches</option>' +
+      state.branches.map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');
+    filter.value = String(state.branchFilter);
+
     const slaMs = (Number(state.settings.slaMinutes) || 30) * 60 * 1000;
     const reviewed = state.completedOrders.filter((o) => o.review);
     const avgRating =
@@ -168,6 +196,32 @@
       .join('');
   }
 
+  function renderBranchesSection() {
+    const list = document.getElementById('branch-list');
+    list.innerHTML = state.branches
+      .map(
+        (b) => `
+      <div class="card" style="margin-bottom: 10px; padding: 12px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end;">
+          <div class="field" style="margin-bottom: 0;">
+            <label>Name</label>
+            <input class="input" type="text" data-branch-name="${b.id}" value="${escapeHtml(b.name)}" />
+          </div>
+          <div class="field" style="margin-bottom: 0;">
+            <label>City</label>
+            <input class="input" type="text" data-branch-city="${b.id}" value="${escapeHtml(b.city)}" />
+          </div>
+          <div class="field" style="margin-bottom: 0;">
+            <label>Address</label>
+            <input class="input" type="text" data-branch-address="${b.id}" value="${escapeHtml(b.address)}" />
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" data-save-branch="${b.id}">Save</button>
+        </div>
+      </div>`
+      )
+      .join('');
+  }
+
   function renderSettingsTab() {
     document.getElementById('set-name').value = state.settings.restaurantName;
     document.getElementById('set-currency').value = state.settings.currency;
@@ -183,6 +237,7 @@
     renderTablesTab();
     renderReviewsTab();
     renderSettingsTab();
+    renderBranchesSection();
   }
 
   function switchTab(tab) {
@@ -202,20 +257,36 @@
   function startOwnerEvents() {
     if (ownerEvents) return;
     ownerEvents = new EventSource('/api/events/owner');
-    ownerEvents.onmessage = () => {
+    // The server sends only named events, so subscribe to each one.
+    // (onmessage only fires for unnamed messages and would never run.)
+    const scheduleReload = () => {
       if (state.activeTab !== 'reviews') return;
       clearTimeout(ownerReloadTimer);
       ownerReloadTimer = setTimeout(() => {
         loadBootstrap().catch(() => {});
       }, 500);
     };
+    for (const event of [
+      'order:created',
+      'order:updated',
+      'review:submitted',
+      'waiter:called',
+      'waiter:handled',
+      'menu:updated',
+      'settings:updated',
+      'branches:updated'
+    ]) {
+      ownerEvents.addEventListener(event, scheduleReload);
+    }
   }
 
   async function loadBootstrap() {
-    const data = await api('/api/owner/bootstrap');
+    const q = state.branchFilter ? `?branch=${state.branchFilter}` : '';
+    const data = await api(`/api/owner/bootstrap${q}`);
     state.settings = data.settings;
     state.baseUrl = data.baseUrl;
     state.lanUrls = data.lanUrls || [];
+    state.branches = data.branches || [];
     state.tables = data.tables;
     state.menuItems = data.menuItems;
     state.completedOrders = data.completedOrders;
@@ -282,6 +353,7 @@
         const res = await api('/api/owner/tables', {
           method: 'POST',
           body: JSON.stringify({
+            branchId: Number(document.getElementById('new-table-branch').value),
             number: Number(document.getElementById('new-table-number').value),
             label: document.getElementById('new-table-label').value
           })
@@ -291,6 +363,32 @@
         e.target.reset();
         renderTablesTab();
         showToast(`${res.table.label} added`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById('review-branch-filter').addEventListener('change', async (e) => {
+      state.branchFilter = Number(e.target.value) || 0;
+      await loadBootstrap();
+      switchTab('reviews');
+    });
+
+    document.getElementById('add-branch-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/owner/branches', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('new-branch-name').value,
+            city: document.getElementById('new-branch-city').value,
+            address: document.getElementById('new-branch-address').value
+          })
+        });
+        state.branches.push(res.branch);
+        e.target.reset();
+        renderAll();
+        showToast(`${res.branch.name} added`);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -347,6 +445,28 @@
     });
 
     document.addEventListener('click', async (e) => {
+      const saveBranch = e.target.closest('[data-save-branch]');
+      if (saveBranch) {
+        const id = Number(saveBranch.dataset.saveBranch);
+        try {
+          const res = await api(`/api/owner/branches/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              name: document.querySelector(`[data-branch-name="${id}"]`).value,
+              city: document.querySelector(`[data-branch-city="${id}"]`).value,
+              address: document.querySelector(`[data-branch-address="${id}"]`).value
+            })
+          });
+          const idx = state.branches.findIndex((b) => b.id === id);
+          if (idx !== -1) state.branches[idx] = res.branch;
+          renderAll();
+          showToast('Branch updated');
+        } catch (err) {
+          showToast(err.message, true);
+        }
+        return;
+      }
+
       const tabBtn = e.target.closest('[data-owner-tab]');
       if (tabBtn) {
         switchTab(tabBtn.dataset.ownerTab);
